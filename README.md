@@ -1,0 +1,83 @@
+# CClip
+
+极轻量的 Windows 桌面剪贴板历史工具，使用 [CPUI](https://cpui.io)（CPU 渲染的 Rust 原生 UI）实现，
+不依赖 WebView / GPU，常驻仅占很少内存。
+
+## 功能
+
+- 自动记录剪贴板历史：文本、图片（PNG 落盘）、复制的文件列表
+- 去重（重复内容只保留一条并移到最前）、历史上限自动清理（置顶记录不会被清理）
+- 搜索（匹配内容、备注、标签）、类型筛选（全部 / 固定 / 文本 / 图片 / 文件）、标签筛选
+- 标签（带颜色）与备注；右键菜单可编辑
+- 固定（置顶）常用内容
+- 回车/单击直接粘贴（模拟 Ctrl+V），Ctrl+Enter 仅复制
+- 顺序粘贴：Ctrl+Q 把条目加入队列，按全局热键逐条粘贴
+- 全局热键呼出/隐藏窗口（默认 `Alt+C`，可改）
+- 托盘图标（左键打开/收起，右键菜单：打开、设置、退出）
+- 贴边收起：把窗口拖到屏幕边缘即收成一条细条，鼠标移上去展开
+- 失焦自动隐藏、始终置顶、浅色/深色/跟随系统主题
+- 开机自启、启动时隐藏到托盘、单实例（重复启动会唤起已有窗口）
+- 更新器：从 GitHub Releases API 或自建地址（Cloudflare R1 等）检查版本、下载并运行安装包
+
+## 快捷键（主窗口内）
+
+| 按键 | 作用 |
+| --- | --- |
+| `↑` / `↓` | 选择条目 |
+| `Enter` | 粘贴所选条目 |
+| `Ctrl+Enter` | 仅复制 |
+| `Ctrl+P` | 固定 / 取消固定 |
+| `Ctrl+Q` | 加入 / 移出顺序粘贴队列 |
+| `Ctrl+E` | 编辑备注与标签 |
+| `Ctrl+O` | 打开设置 |
+| `Delete`（搜索框未聚焦时） | 删除所选条目 |
+| `Esc` | 清空搜索 / 隐藏窗口 |
+
+全局热键在设置中修改：`呼出/隐藏主窗口`（默认 `Alt+C`）、`顺序粘贴`（默认 `Alt+V`）。
+
+## 更新源
+
+「设置 → 更新」里的地址支持两种格式：
+
+1. GitHub Releases API：`https://api.github.com/repos/<owner>/<repo>/releases/latest`
+   （读取 `tag_name` 与 `.exe` 资产）
+2. 纯文本（可放 Cloudflare R1 / 任意静态站点）：
+
+   ```
+   1.2.0
+   https://example.com/cclip-1.2.0-setup.exe
+   更新说明（可选，可多行）
+   ```
+
+## 数据位置
+
+`%APPDATA%\cclip\cclip.db`（SQLite，WAL 模式）与 `%APPDATA%\cclip\images\`（图片 PNG）。
+
+## 构建
+
+```powershell
+cargo build --release
+```
+
+产物为 `target\release\cclip.exe`（使用 CPUI 推荐的 release 配置，见 `Cargo.toml`）。
+
+命令行参数：`--hidden` 启动时隐藏到托盘，`--show` 启动时直接显示主窗口。
+调试日志：设置环境变量 `CCLIP_DEBUG=1` 后写入 `%TEMP%\cclip.log`。
+
+## 代码结构
+
+| 文件 | 内容 |
+| --- | --- |
+| `src/main.rs` | 入口、单实例、`run_in_background` |
+| `src/app.rs` | 应用状态、`App` 实现、采集/粘贴/队列/设置逻辑 |
+| `src/ui_main.rs` | 主窗口（搜索、列表、详情、编辑弹窗、贴边收起） |
+| `src/ui_settings.rs` | 设置窗口 |
+| `src/store.rs` | SQLite 存储 |
+| `src/model.rs` | 数据模型、配置、工具函数 |
+| `src/win.rs` | Win32：剪贴板监听/读写、前台窗口、粘贴模拟、自启、WinHTTP |
+| `src/shell.rs` | 托盘图标 + 全局热键线程 |
+| `src/capture` 相关 | 剪贴板监听 → 快照 → 去重入库（见 `app.rs::capture`） |
+| `src/hotkey.rs` | 热键文本解析与显示 |
+| `src/update.rs` | 更新检查 / 下载 / 安装 |
+| `src/png.rs` | 极简 PNG 编码器（剪贴板 DIB → PNG） |
+| `src/icon.rs` | 程序化生成应用/托盘图标 |
