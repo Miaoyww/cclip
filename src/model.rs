@@ -114,7 +114,7 @@ impl Default for Settings {
             autostart: false,
             start_hidden: true,
             theme: "system".into(),
-            update_url: "https://api.github.com/repos/cclip-app/cclip/releases/latest".into(),
+            update_url: "https://api.github.com/repos/Miaoyww/cclip/releases/latest".into(),
         }
     }
 }
