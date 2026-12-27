@@ -296,7 +296,7 @@ mod tests {
     fn dump_icon() {
         let (w, h, rgba) = super::app_icon_rgba();
         let png = crate::png::encode_rgba(w, h, &rgba);
-        let path = std::env::temp_dir().join("cclip-icon.png");
+        let path = std::env::temp_dir().join("nonsclip-icon.png");
         std::fs::write(&path, png).unwrap();
         println!("wrote {}", path.display());
     }

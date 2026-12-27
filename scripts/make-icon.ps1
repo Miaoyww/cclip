@@ -20,8 +20,8 @@ $tmp = [IO.Path]::GetTempPath()
 $svgUrl = "file:///" + ($svgPath -replace '\\', '/')
 
 foreach ($size in $sizes) {
-    $htmlPath = Join-Path $tmp "cclip-icon-$size.html"
-    $pngPath = Join-Path $tmp "cclip-icon-$size.png"
+    $htmlPath = Join-Path $tmp "nonsclip-icon-$size.html"
+    $pngPath = Join-Path $tmp "nonsclip-icon-$size.png"
     $html = "<!doctype html><html><body style=`"margin:0;background:transparent;overflow:hidden`"><img src=`"$svgUrl`" width=`"$size`" height=`"$size`" style=`"display:block`"></body></html>"
     [IO.File]::WriteAllText($htmlPath, $html)
     $htmlUrl = "file:///" + ($htmlPath -replace '\\', '/')
@@ -32,12 +32,12 @@ foreach ($size in $sizes) {
     if (-not (Test-Path -LiteralPath $pngPath)) { throw "渲染 $size×$size 失败" }
 }
 
-Copy-Item -LiteralPath (Join-Path $tmp "cclip-icon-256.png") -Destination (Join-Path $root "assets\icon.png") -Force
+Copy-Item -LiteralPath (Join-Path $tmp "nonsclip-icon-256.png") -Destination (Join-Path $root "assets\icon.png") -Force
 
 # 打包 ICO：每个尺寸一条 PNG 压缩条目（Windows Vista+ 支持）。
 $images = New-Object 'object[]' $sizes.Count
 for ($i = 0; $i -lt $sizes.Count; $i++) {
-    $images[$i] = [IO.File]::ReadAllBytes((Join-Path $tmp "cclip-icon-$($sizes[$i]).png"))
+    $images[$i] = [IO.File]::ReadAllBytes((Join-Path $tmp "nonsclip-icon-$($sizes[$i]).png"))
 }
 $stream = New-Object IO.MemoryStream
 $writer = New-Object IO.BinaryWriter($stream)

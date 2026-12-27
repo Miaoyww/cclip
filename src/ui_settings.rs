@@ -1,12 +1,12 @@
 use cpui::{Align, IconName, Key, Ui};
 
-use crate::app::{CClip, apply_theme};
+use crate::app::{NonsClip, apply_theme};
 use crate::hotkey;
 use crate::model::data_dir;
 use crate::update::{UpdateStatus, VERSION};
 use crate::win;
 
-pub fn show(app: &mut CClip, ui: &mut Ui<'_>) {
+pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
     apply_theme(&app.settings, ui);
     let before = app.settings.clone();
 
@@ -32,7 +32,7 @@ pub fn show(app: &mut CClip, ui: &mut Ui<'_>) {
                 ui.icon(IconName::Settings)
                     .size(20.0)
                     .text_color(accent);
-                ui.heading("CClip 设置");
+                ui.heading("NonsClip 设置");
                 ui.text(format!("v{VERSION}")).muted().text_sm();
             });
         ui.separator();
@@ -93,7 +93,7 @@ fn setting_row(ui: &mut Ui<'_>, title: &str, hint: &str, control: impl FnOnce(&m
         });
 }
 
-fn hotkeys_section(app: &mut CClip, ui: &mut Ui<'_>) {
+fn hotkeys_section(app: &mut NonsClip, ui: &mut Ui<'_>) {
     let warning = ui.theme().danger;
     ui.card().children(|ui| {
         ui.heading("快捷键");
@@ -138,7 +138,7 @@ fn hotkeys_section(app: &mut CClip, ui: &mut Ui<'_>) {
     });
 }
 
-fn general_section(app: &mut CClip, ui: &mut Ui<'_>) {
+fn general_section(app: &mut NonsClip, ui: &mut Ui<'_>) {
     ui.card().children(|ui| {
         ui.heading("常规");
         setting_row(ui, "历史记录上限", "固定（置顶）的记录不会被清理", |ui| {
@@ -163,7 +163,7 @@ fn general_section(app: &mut CClip, ui: &mut Ui<'_>) {
     });
 }
 
-fn capture_section(app: &mut CClip, ui: &mut Ui<'_>) {
+fn capture_section(app: &mut NonsClip, ui: &mut Ui<'_>) {
     ui.card().children(|ui| {
         ui.heading("采集");
         ui.switch(&mut app.settings.capture_images, "采集图片");
@@ -171,7 +171,7 @@ fn capture_section(app: &mut CClip, ui: &mut Ui<'_>) {
     });
 }
 
-fn appearance_section(app: &mut CClip, ui: &mut Ui<'_>) {
+fn appearance_section(app: &mut NonsClip, ui: &mut Ui<'_>) {
     ui.card().children(|ui| {
         ui.heading("外观");
         setting_row(ui, "主题", "跟随系统或手动指定", |ui| {
@@ -188,7 +188,7 @@ fn appearance_section(app: &mut CClip, ui: &mut Ui<'_>) {
 
 #[allow(clippy::collapsible_match)]
 fn update_section(
-    app: &mut CClip,
+    app: &mut NonsClip,
     ui: &mut Ui<'_>,
     check: &mut bool,
     download: &mut bool,
@@ -283,11 +283,11 @@ fn about_section(ui: &mut Ui<'_>, open_data_dir: &mut bool, quit: &mut bool) {
             if ui.button("打开数据目录").small().clicked() {
                 *open_data_dir = true;
             }
-            if ui.button("退出 CClip").small().danger().clicked() {
+            if ui.button("退出 NonsClip").small().danger().clicked() {
                 *quit = true;
             }
         });
-        ui.text("CClip — 极轻量剪贴板历史（CPUI 实现，Windows）")
+        ui.text("NonsClip — 极轻量剪贴板历史（CPUI 实现，Windows）")
             .muted()
             .text_sm();
     });

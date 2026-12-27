@@ -80,7 +80,7 @@ pub fn spawn_shell(
                     && match manager.register(hotkey) {
                         Ok(()) => true,
                         Err(error) => {
-                            crate::log::write(format_args!("cclip: 注册主热键失败：{error}"));
+                            crate::log::write(format_args!("nonsclip: 注册主热键失败：{error}"));
                             false
                         }
                     }
@@ -92,7 +92,7 @@ pub fn spawn_shell(
                     && match manager.register(hotkey) {
                         Ok(()) => true,
                         Err(error) => {
-                            crate::log::write(format_args!("cclip: 注册顺序粘贴热键失败：{error}"));
+                            crate::log::write(format_args!("nonsclip: 注册顺序粘贴热键失败：{error}"));
                             false
                         }
                     }
@@ -111,7 +111,7 @@ pub fn spawn_shell(
             let waker = waker.clone();
             let ids = ids.clone();
             GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
-                crate::log::write(format_args!("cclip: hotkey event id={} state={:?}", event.id(), event.state()));
+                crate::log::write(format_args!("nonsclip: hotkey event id={} state={:?}", event.id(), event.state()));
                 if event.state() != HotKeyState::Pressed {
                     return;
                 }
@@ -205,7 +205,7 @@ pub fn spawn_shell(
 
 fn build_tray() -> Option<tray_icon::TrayIcon> {
     let menu = Menu::new();
-    let show = MenuItem::with_id("show", "打开 CClip", true, None);
+    let show = MenuItem::with_id("show", "打开 NonsClip", true, None);
     let settings = MenuItem::with_id("settings", "设置…", true, None);
     let quit = MenuItem::with_id("quit", "退出", true, None);
     let separator = PredefinedMenuItem::separator();
@@ -215,20 +215,20 @@ fn build_tray() -> Option<tray_icon::TrayIcon> {
     let icon = match tray_icon::Icon::from_rgba(rgba, width, height) {
         Ok(icon) => icon,
         Err(error) => {
-            crate::log::write(format_args!("cclip: 托盘图标无效：{error}"));
+            crate::log::write(format_args!("nonsclip: 托盘图标无效：{error}"));
             return None;
         }
     };
     match TrayIconBuilder::new()
         .with_menu(Box::new(menu))
-        .with_tooltip("CClip — 剪贴板历史")
+        .with_tooltip("NonsClip — 剪贴板历史")
         .with_icon(icon)
         .with_menu_on_left_click(false)
         .build()
     {
         Ok(tray) => Some(tray),
         Err(error) => {
-            crate::log::write(format_args!("cclip: 创建托盘失败：{error}"));
+            crate::log::write(format_args!("nonsclip: 创建托盘失败：{error}"));
             None
         }
     }

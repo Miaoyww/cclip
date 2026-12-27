@@ -1,4 +1,4 @@
-# CClip
+# NonsClip
 
 极轻量的 Windows 桌面剪贴板历史工具，使用 [CPUI](https://cpui.io)（CPU 渲染的 Rust 原生 UI）实现，
 不依赖 WebView / GPU，常驻仅占很少内存。
@@ -45,13 +45,13 @@
 
    ```
    1.2.0
-   https://example.com/cclip-1.2.0-setup.exe
+   https://example.com/nonsclip-1.2.0-setup.exe
    更新说明（可选，可多行）
    ```
 
 ## 数据位置
 
-`%APPDATA%\cclip\cclip.db`（SQLite，WAL 模式）与 `%APPDATA%\cclip\images\`（图片 PNG）。
+`%APPDATA%\nonsclip\nonsclip.db`（SQLite，WAL 模式）与 `%APPDATA%\nonsclip\images\`（图片 PNG）。
 
 ## 图标
 
@@ -78,10 +78,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make-icon.ps1
 cargo build --release
 ```
 
-产物为 `target\release\cclip.exe`（使用 CPUI 推荐的 release 配置，见 `Cargo.toml`）。
+产物为 `target\release\nonsclip.exe`（使用 CPUI 推荐的 release 配置，见 `Cargo.toml`）。
 
 命令行参数：`--hidden` 启动时隐藏到托盘，`--show` 启动时直接显示主窗口。
-调试日志：设置环境变量 `CCLIP_DEBUG=1` 后写入 `%TEMP%\cclip.log`。
+调试日志：设置环境变量 `NONSCLIP_DEBUG=1` 后写入 `%TEMP%\nonsclip.log`。
 
 ## 代码结构
 

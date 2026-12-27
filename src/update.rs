@@ -90,7 +90,7 @@ impl Updater {
         });
         let me = self.clone();
         std::thread::spawn(move || {
-            let target = std::env::temp_dir().join(format!("cclip-{version}-setup.exe"));
+            let target = std::env::temp_dir().join(format!("nonsclip-{version}-setup.exe"));
             let progress_me = me.clone();
             let mut progress = |received: u64, total: u64| {
                 let mut status = progress_me.status.lock().unwrap_or_else(|p| p.into_inner());
@@ -232,8 +232,8 @@ mod tests {
             "tag_name": "v1.4.0",
             "body": "fixes",
             "assets": [
-                {"name": "cclip_1.4.0_amd64.deb", "browser_download_url": "https://x/a.deb"},
-                {"name": "CClip_1.4.0_x64-setup.exe", "browser_download_url": "https://x/setup.exe"}
+                {"name": "nonsclip_1.4.0_amd64.deb", "browser_download_url": "https://x/a.deb"},
+                {"name": "NonsClip_1.4.0_x64-setup.exe", "browser_download_url": "https://x/setup.exe"}
             ]
         }"#;
         let (version, url, notes) = parse_release(json).unwrap();
@@ -244,10 +244,10 @@ mod tests {
 
     #[test]
     fn parses_plain_release() {
-        let text = "1.4.0\nhttps://cdn.example.com/cclip-setup.exe\nsome notes";
+        let text = "1.4.0\nhttps://cdn.example.com/nonsclip-setup.exe\nsome notes";
         let (version, url, notes) = parse_release(text).unwrap();
         assert_eq!(version, "1.4.0");
-        assert_eq!(url, "https://cdn.example.com/cclip-setup.exe");
+        assert_eq!(url, "https://cdn.example.com/nonsclip-setup.exe");
         assert_eq!(notes, "some notes");
     }
 }

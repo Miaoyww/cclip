@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use cpui::{Color, IconName, Key, Shortcut, Ui};
 
-use crate::app::{CClip, DOCK_H, DOCK_W, DockState, Filter, apply_theme};
+use crate::app::{NonsClip, DOCK_H, DOCK_W, DockState, Filter, apply_theme};
 use crate::model::{ContentKind, format_time, now_ms};
 use crate::win;
 
@@ -20,7 +20,7 @@ struct Actions {
     clear_tag: bool,
 }
 
-pub fn show(app: &mut CClip, ui: &mut Ui<'_>) {
+pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
     apply_theme(&app.settings, ui);
     if app.applied_always_on_top != app.settings.always_on_top {
         app.applied_always_on_top = app.settings.always_on_top;
@@ -32,7 +32,7 @@ pub fn show(app: &mut CClip, ui: &mut Ui<'_>) {
         return;
     }
     if std::mem::take(&mut app.force_foreground) {
-        win::bring_to_front_by_title("CClip");
+        win::bring_to_front_by_title("NonsClip");
     }
 
     let hide_after = std::mem::take(&mut app.pending_hide);
@@ -72,7 +72,7 @@ pub fn show(app: &mut CClip, ui: &mut Ui<'_>) {
         app.was_focused = false;
     }
     if actions.settings {
-        let mut options = cpui::Options::new("CClip 设置")
+        let mut options = cpui::Options::new("NonsClip 设置")
             .size(580.0, 640.0)
             .min_size(480.0, 420.0)
             .resizable(true);
@@ -130,7 +130,7 @@ pub fn show(app: &mut CClip, ui: &mut Ui<'_>) {
     }
 }
 
-fn keyboard(app: &mut CClip, ui: &mut Ui<'_>, actions: &mut Actions) {
+fn keyboard(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
     let visible = app.visible_ids();
     let current = app
         .selected_id
@@ -185,7 +185,7 @@ fn keyboard(app: &mut CClip, ui: &mut Ui<'_>, actions: &mut Actions) {
     }
 }
 
-fn header(app: &mut CClip, ui: &mut Ui<'_>, actions: &mut Actions) {
+fn header(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
     let focus = std::mem::take(&mut app.focus_search);
     ui.row()
         .w_fill()
@@ -236,7 +236,7 @@ fn header(app: &mut CClip, ui: &mut Ui<'_>, actions: &mut Actions) {
         });
 }
 
-fn filter_bar(app: &mut CClip, ui: &mut Ui<'_>, actions: &mut Actions) {
+fn filter_bar(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
     let t = ui.theme();
     let tags = app.all_tags();
     ui.column().w_fill().px(12).pb(8).gap(6).children(|ui| {
@@ -313,7 +313,7 @@ fn kind_icon(kind: ContentKind) -> IconName {
     }
 }
 
-fn body(app: &mut CClip, ui: &mut Ui<'_>, actions: &mut Actions) {
+fn body(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
     let visible = app.visible_ids();
     let selected_id = app.selected_id.filter(|id| visible.contains(id)).or_else(|| visible.first().copied());
     if selected_id != app.selected_id {
@@ -443,7 +443,7 @@ fn body(app: &mut CClip, ui: &mut Ui<'_>, actions: &mut Actions) {
     });
 }
 
-fn detail(app: &mut CClip, ui: &mut Ui<'_>, actions: &mut Actions, selected: Option<i64>) {
+fn detail(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions, selected: Option<i64>) {
     let Some(id) = selected else {
         ui.column().fill().items_center().justify_center().children(|ui| {
             ui.empty("没有记录")
@@ -590,7 +590,7 @@ fn footer(ui: &mut Ui<'_>, count: usize, in_queue: usize, toast: Option<&str>) {
         });
 }
 
-fn edit_dialog(app: &mut CClip, ui: &mut Ui<'_>) {
+fn edit_dialog(app: &mut NonsClip, ui: &mut Ui<'_>) {
     if app.edit.is_none() {
         return;
     }
@@ -677,7 +677,7 @@ fn edit_dialog(app: &mut CClip, ui: &mut Ui<'_>) {
 }
 
 /// 贴边收起：返回 true 表示当前处于收起状态（只画一条细条，不画完整界面）。
-fn edge_dock(app: &mut CClip, ui: &mut Ui<'_>) -> bool {
+fn edge_dock(app: &mut NonsClip, ui: &mut Ui<'_>) -> bool {
     if !app.settings.edge_docking {
         if let Some(dock) = app.dock.take() {
             ui.set_window_size(dock.expanded_w, dock.expanded_h);

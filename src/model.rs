@@ -114,7 +114,7 @@ impl Default for Settings {
             autostart: false,
             start_hidden: true,
             theme: "system".into(),
-            update_url: "https://api.github.com/repos/Miaoyww/cclip/releases/latest".into(),
+            update_url: "https://api.github.com/repos/Miaoyww/nonsclip/releases/latest".into(),
         }
     }
 }
@@ -197,10 +197,10 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-/// 应用信息：本地数据目录 %APPDATA%\cclip。
+/// 应用信息：本地数据目录 %APPDATA%\nonsclip。
 pub fn data_dir() -> std::path::PathBuf {
     let base = std::env::var_os("APPDATA")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from("."));
-    base.join("cclip")
+    base.join("nonsclip")
 }

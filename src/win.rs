@@ -111,7 +111,7 @@ pub fn spawn_clipboard_listener(wake: impl Fn() + Send + Sync + 'static) -> Arc<
     let dirty = Arc::new(AtomicBool::new(false));
     let flag = dirty.clone();
     std::thread::spawn(move || unsafe {
-        let class_name = w!("CClipClipboardListener");
+        let class_name = w!("NonsClipClipboardListener");
         let hinstance = windows::Win32::System::LibraryLoader::GetModuleHandleW(None);
         let Ok(hinstance) = hinstance else { return };
         let instance: windows::Win32::Foundation::HINSTANCE = hinstance.into();
@@ -721,7 +721,7 @@ pub fn set_autostart(enabled: bool) {
         if result.0 != 0 {
             return;
         }
-        let value_name = wide("CClip");
+        let value_name = wide("NonsClip");
         if enabled {
             let command = wide(&format!("\"{}\" --hidden", current_exe()));
             let bytes = std::slice::from_raw_parts(command.as_ptr() as *const u8, command.len() * 2);
@@ -781,7 +781,7 @@ pub fn http_get_with(
 ) -> Result<Vec<u8>, String> {
     let parsed = parse_url(url).ok_or_else(|| "无效的更新地址".to_string())?;
     unsafe {
-        let agent = wide("cclip");
+        let agent = wide("nonsclip");
         let session = WinHttpOpen(
             PCWSTR(agent.as_ptr()),
             WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
@@ -823,7 +823,7 @@ pub fn http_get_with(
                 let _ = WinHttpCloseHandle(connect);
                 return Err("无法创建请求".into());
             }
-            let headers = wide("User-Agent: cclip\r\nAccept: */*\r\n\r\n");
+            let headers = wide("User-Agent: nonsclip\r\nAccept: */*\r\n\r\n");
             let sent = WinHttpSendRequest(
                 request,
                 Some(&headers[..headers.len() - 1]),
@@ -976,7 +976,7 @@ mod tests {
                 "query",
                 "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
                 "/v",
-                "CClip",
+                "NonsClip",
             ])
             .output()
             .expect("reg query");
@@ -987,7 +987,7 @@ mod tests {
                 "query",
                 "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
                 "/v",
-                "CClip",
+                "NonsClip",
             ])
             .output()
             .expect("reg query");

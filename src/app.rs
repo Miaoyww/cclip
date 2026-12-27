@@ -87,7 +87,7 @@ pub struct DockState {
     pub last_inside: Option<Instant>,
 }
 
-pub struct CClip {
+pub struct NonsClip {
     pub store: Store,
     pub settings: Settings,
     pub entries: Vec<Entry>,
@@ -128,13 +128,13 @@ pub struct CClip {
     pub applied_always_on_top: bool,
 }
 
-impl CClip {
-    pub fn new() -> std::result::Result<CClip, rusqlite::Error> {
+impl NonsClip {
+    pub fn new() -> std::result::Result<NonsClip, rusqlite::Error> {
         let store = Store::open(&data_dir())?;
         let settings = store.load_settings();
         let applied_always_on_top = settings.always_on_top;
         let (events_tx, events_rx) = channel();
-        let mut app = CClip {
+        let mut app = NonsClip {
             store,
             settings,
             entries: Vec::new(),
@@ -301,7 +301,7 @@ impl CClip {
         {
             let events = self.events_tx.clone();
             let waker = waker.clone();
-            win::spawn_show_listener("Local\\CClip-Show", move || {
+            win::spawn_show_listener("Local\\NonsClip-Show", move || {
                 let _ = events.send(AppEvent::ShowMain);
                 waker.wake();
             });
@@ -330,7 +330,7 @@ impl CClip {
 
     pub fn main_options(&self, x: f32, y: f32, docked: bool) -> Options {
         let (width, height) = if docked { (DOCK_W, DOCK_H) } else { (MAIN_W, MAIN_H) };
-        let mut options = Options::new("CClip")
+        let mut options = Options::new("NonsClip")
             .size(width, height)
             .position(x, y)
             .decorations(false)
@@ -379,7 +379,7 @@ impl CClip {
             app.focus_window(settings_window);
             return;
         }
-        let mut options = Options::new("CClip 设置")
+        let mut options = Options::new("NonsClip 设置")
             .size(580.0, 640.0)
             .min_size(480.0, 420.0)
             .resizable(true);
@@ -748,7 +748,7 @@ impl CClip {
     }
 }
 
-impl App for CClip {
+impl App for NonsClip {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         match ui.window() {
             Window::MAIN => ui_main::show(self, ui),

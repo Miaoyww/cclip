@@ -14,7 +14,7 @@ impl Store {
         std::fs::create_dir_all(data_dir).ok();
         let images_dir = data_dir.join("images");
         std::fs::create_dir_all(&images_dir).ok();
-        let conn = Connection::open(data_dir.join("cclip.db"))?;
+        let conn = Connection::open(data_dir.join("nonsclip.db"))?;
         conn.execute_batch(
             "
             PRAGMA journal_mode = WAL;
