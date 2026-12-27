@@ -44,27 +44,14 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
         keyboard(app, ui, &mut actions);
     }
 
-    let (count, in_queue) = (app.entries.len(), app.queue.len());
-    if app
-        .toast
-        .as_ref()
-        .is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(2))
-    {
-        app.toast = None;
-    }
-    let toast = app.toast.as_ref().map(|(text, _)| text.clone());
     app.menu_open = false;
     ui.column().fill().children(|ui| {
-        header(app, ui, &mut actions);
+        title_bar(app, ui, &mut actions);
+        search_bar(app, ui);
         filter_bar(app, ui, &mut actions);
         ui.separator();
         body(app, ui, &mut actions);
-        ui.separator();
-        footer(ui, count, in_queue, toast.as_deref());
     });
-    if toast.is_some() {
-        ui.request_repaint_after(Duration::from_millis(250));
-    }
 
     edit_dialog(app, ui);
 
@@ -81,6 +68,7 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
         app.was_focused = true;
     } else if app.was_focused {
         if app.settings.hide_on_blur
+            && !app.window_pinned
             && app.edit.is_none()
             && !app.menu_open
             && app.dock.is_none()
@@ -179,15 +167,67 @@ fn keyboard(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
     }
 }
 
-fn header(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
+fn title_bar(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
+    let pinned = app.window_pinned;
+    ui.row()
+        .w_fill()
+        .px(12)
+        .py(8)
+        .gap(6)
+        .items_center()
+        .drag_window()
+        .children(|ui| {
+            ui.text("NonsClip").font_medium();
+            ui.spacer();
+            if ui
+                .button("固定窗口")
+                .icon(IconName::Pin)
+                .icon_only()
+                .small()
+                .when(pinned, |b| b.primary())
+                .when(!pinned, |b| b.ghost())
+                .tooltip(if pinned {
+                    "取消固定窗口"
+                } else {
+                    "固定窗口（失焦不隐藏）"
+                })
+                .clicked()
+            {
+                app.window_pinned = !app.window_pinned;
+            }
+            if ui
+                .button("设置")
+                .icon(IconName::Settings)
+                .icon_only()
+                .ghost()
+                .small()
+                .tooltip("设置 (Ctrl+O)")
+                .clicked()
+            {
+                actions.settings = true;
+            }
+            if ui
+                .button("关闭")
+                .icon(IconName::Close)
+                .icon_only()
+                .ghost()
+                .small()
+                .tooltip("关闭 (Esc)")
+                .clicked()
+            {
+                actions.hide = true;
+            }
+        });
+}
+
+fn search_bar(app: &mut NonsClip, ui: &mut Ui<'_>) {
     let focus = std::mem::take(&mut app.focus_search);
     ui.row()
         .w_fill()
         .px(12)
-        .py(10)
+        .pb(8)
         .gap(8)
         .items_center()
-        .drag_window()
         .children(|ui| {
             let accent = ui.theme().accent;
             ui.icon(IconName::Clipboard)
@@ -205,28 +245,6 @@ fn header(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
                 ui.focus(&resp);
             }
             app.search_focused = resp.focused();
-            if ui
-                .button("设置")
-                .icon(IconName::Settings)
-                .icon_only()
-                .ghost()
-                .small()
-                .tooltip("设置 (Ctrl+O)")
-                .clicked()
-            {
-                actions.settings = true;
-            }
-            if ui
-                .button("隐藏")
-                .icon(IconName::Close)
-                .icon_only()
-                .ghost()
-                .small()
-                .tooltip("隐藏 (Esc)")
-                .clicked()
-            {
-                actions.hide = true;
-            }
         });
 }
 
@@ -299,289 +317,262 @@ pub fn tag_chip(ui: &mut Ui<'_>, label: &str, color: Color, active: bool) -> cpu
         .1
 }
 
-fn kind_icon(kind: ContentKind) -> IconName {
-    match kind {
-        ContentKind::Text => IconName::Text,
-        ContentKind::Image => IconName::Image,
-        ContentKind::Files => IconName::Files,
-    }
-}
-
 fn body(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
     let visible = app.visible_ids();
-    let selected_id = app.selected_id.filter(|id| visible.contains(id)).or_else(|| visible.first().copied());
+    let selected_id = app
+        .selected_id
+        .filter(|id| visible.contains(id))
+        .or_else(|| visible.first().copied());
     if selected_id != app.selected_id {
         app.selected_id = selected_id;
     }
     let scroll_to = app.scroll_to.take();
+    if visible.is_empty() {
+        ui.column()
+            .fill()
+            .items_center()
+            .justify_center()
+            .children(|ui| {
+                ui.empty("没有记录")
+                    .icon(IconName::Clipboard)
+                    .description("复制一些文本、图片、链接、视频或文件后，会出现在这里");
+            });
+        return;
+    }
 
-    ui.row().fill().gap(0).children(|ui| {
-        // ---------------- 列表 ----------------
-        let t = ui.theme();
-        let selected_bg = t.background.mix(t.accent, 0.16);
-        let hover_bg = t.background.mix(t.foreground, 0.05);
-        let stripe = t.background.mix(t.foreground, 0.02);
-        let now = now_ms();
-        let list = ui
-            .list(visible.len())
-            .row_height(58)
-            .w(330.0)
-            .h_fill()
-            .show(|ui, row| {
-                let id = visible[row];
-                let Some(entry) = app.entry(id).cloned() else {
-                    return;
-                };
-                let selected = selected_id == Some(id);
-                let queue_pos = app.queue.iter().position(|&q| q == id);
-                let base = if selected {
-                    selected_bg
-                } else if row % 2 == 1 {
-                    stripe
-                } else {
-                    t.background
-                };
-                let style = ui
-                    .row()
-                    .fill()
-                    .px(10)
-                    .gap(10)
-                    .items_center()
-                    .bg(base)
-                    .hover(move |s| {
-                        s.bg(if selected { selected_bg } else { hover_bg })
-                    });
-                let (_, resp) = style.children_with_response(|ui| {
-                    ui.icon(kind_icon(entry.kind))
-                        .size(18.0)
-                        .text_color(if selected { t.accent } else { t.muted_foreground });
-                    ui.column().w_fill().gap(3).children(|ui| {
-                        ui.text(&entry.preview)
-                            .truncate()
-                            .w_fill()
-                            .when(selected, |text| text.font_medium());
-                        ui.row().gap(6).items_center().children(|ui| {
-                            ui.text(format_time(entry.created_at, now))
-                                .muted()
-                                .text_sm();
-                            if !entry.source_app.is_empty() {
-                                ui.text(&entry.source_app).muted().text_sm().truncate();
-                            }
-                            for tag in entry.tags.iter().take(2) {
-                                let color = app.tag_color(tag);
-                                ui.text(format!("#{tag}")).text_sm().text_color(color);
-                            }
-                            if !entry.note.is_empty() {
-                                ui.icon(IconName::Edit).size(12.0).text_color(t.muted_foreground);
-                            }
-                        });
-                    });
-                    if let Some(pos) = queue_pos {
-                        ui.badge(format!("{}", pos + 1)).primary();
+    let t = ui.theme();
+    let selected_bg = t.background.mix(t.accent, 0.16);
+    let hover_bg = t.background.mix(t.foreground, 0.05);
+    let stripe = t.background.mix(t.foreground, 0.02);
+    let now = now_ms();
+    let list = ui
+        .list(visible.len())
+        .estimated_row_height(96.0)
+        .fill()
+        .scrollbar_gutter()
+        .row_key(|row| visible[row])
+        .show(|ui, row| {
+            let id = visible[row];
+            let Some(entry) = app.entry(id).cloned() else {
+                return;
+            };
+            let selected = selected_id == Some(id);
+            let base = if selected {
+                selected_bg
+            } else if row % 2 == 1 {
+                stripe
+            } else {
+                t.background
+            };
+            let mut pin_clicked = false;
+            let mut delete_clicked = false;
+            let style = ui
+                .column()
+                .w_fill()
+                .px(14)
+                .py(10)
+                .gap(8)
+                .bg(base)
+                .hover(move |s| s.bg(if selected { selected_bg } else { hover_bg }));
+            let (_, resp) = style.children_with_response(|ui| {
+                ui.row().w_fill().gap(8).items_center().children(|ui| {
+                    let kind_color = if selected {
+                        t.accent
+                    } else {
+                        t.muted_foreground
+                    };
+                    ui.text(entry.kind.label())
+                        .text_sm()
+                        .font_medium()
+                        .text_color(kind_color);
+                    if !entry.source_app.is_empty() {
+                        ui.text(&entry.source_app).text_sm().muted().truncate();
                     }
-                    if entry.is_pinned {
-                        ui.icon(IconName::Pin).size(14.0).text_color(t.accent);
-                    }
-                });
-                if resp.secondary_clicked() {
-                    actions.select = Some(id);
-                }
-                if resp.clicked() {
-                    actions.select = Some(id);
-                    actions.paste = Some(id);
-                }
-                let menu = ui.context_menu(&resp).children(|ui| {
-                    if ui.menu_item("粘贴").clicked() {
-                        actions.paste = Some(id);
-                    }
-                    if ui.menu_item("仅复制").clicked() {
-                        actions.copy = Some(id);
-                    }
-                    ui.menu_separator();
+                    ui.spacer();
                     if ui
-                        .menu_item(if entry.is_pinned { "取消固定" } else { "固定" })
-                        .clicked()
-                    {
-                        actions.pin = Some(id);
-                    }
-                    if ui
-                        .menu_item(if queue_pos.is_some() {
-                            "移出顺序粘贴队列"
+                        .button(if entry.is_pinned {
+                            "取消固定"
                         } else {
-                            "加入顺序粘贴队列"
+                            "固定"
+                        })
+                        .icon(IconName::Pin)
+                        .icon_only()
+                        .small()
+                        .when(entry.is_pinned, |b| b.primary())
+                        .when(!entry.is_pinned, |b| b.ghost())
+                        .tooltip(if entry.is_pinned {
+                            "取消固定"
+                        } else {
+                            "固定"
                         })
                         .clicked()
                     {
-                        actions.queue = Some(id);
+                        pin_clicked = true;
                     }
-                    ui.menu_separator();
-                    if ui.menu_item("编辑备注与标签…").clicked() {
-                        actions.edit = Some(id);
+                    if ui
+                        .button("删除")
+                        .icon(IconName::Trash)
+                        .icon_only()
+                        .ghost()
+                        .small()
+                        .tooltip("删除")
+                        .clicked()
+                    {
+                        delete_clicked = true;
                     }
-                    if ui.menu_item("删除").danger().clicked() {
-                        actions.delete = Some(id);
-                    }
+                    ui.text(format_time(entry.created_at, now))
+                        .muted()
+                        .text_sm();
                 });
-                if menu.is_some() {
-                    app.menu_open = true;
-                }
-            });
-        if let Some(id) = scroll_to
-            && let Some(index) = visible.iter().position(|&v| v == id)
-        {
-            ui.scroll_to_row(&list, index);
-        }
-        ui.vertical_separator();
-        // ---------------- 详情 ----------------
-        detail(app, ui, actions, selected_id);
-    });
-}
 
-fn detail(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions, selected: Option<i64>) {
-    let Some(id) = selected else {
-        ui.column().fill().items_center().justify_center().children(|ui| {
-            ui.empty("没有记录")
-                .icon(IconName::Clipboard)
-                .description("复制一些文本、图片或文件后，会出现在这里");
-        });
-        return;
-    };
-    let Some(entry) = app.entry(id).cloned() else {
-        return;
-    };
-    let t = ui.theme();
-    let now = now_ms();
-
-    ui.column().fill().p(14).gap(10).children(|ui| {
-        ui.row().w_fill().gap(8).items_center().children(|ui| {
-            ui.badge(entry.kind.label());
-            if entry.is_pinned {
-                ui.badge("已固定").primary();
-            }
-            if app.queue.contains(&id) {
-                ui.badge("顺序粘贴中").primary();
-            }
-            ui.text(format_time(entry.created_at, now)).muted().text_sm();
-            if !entry.source_app.is_empty() {
-                ui.text(format!("来自 {}", entry.source_app))
-                    .muted()
-                    .text_sm();
-            }
-            ui.spacer();
-            ui.text(format!("使用 {} 次", entry.use_count))
-                .muted()
-                .text_sm();
-        });
-
-        // 预览
-        ui.scroll().fill().w_fill().children(|ui| match entry.kind {
-            ContentKind::Text => {
-                ui.text(&entry.content)
-                    .selectable()
-                    .w_fill();
-            }
-            ContentKind::Image => match app.bitmap_for(id) {
-                Some(bitmap) => {
-                    let (w, h) = bitmap.size();
-                    let width = (w as f32).min(360.0);
-                    ui.image(bitmap).w(width).alt(entry.preview.clone());
-                    ui.text(format!("{w} × {h}")).muted().text_sm();
+                match entry.kind {
+                    ContentKind::Text => {
+                        ui.text(&entry.content).w_fill().line_clamp(3);
+                    }
+                    ContentKind::Link => {
+                        ui.text(&entry.content)
+                            .w_fill()
+                            .line_clamp(3)
+                            .text_color(t.accent);
+                    }
+                    ContentKind::Image => match app.bitmap_for(id).cloned() {
+                        Some(bitmap) => {
+                            let (w, h) = bitmap.size();
+                            let max_width = (ui.window_size().0 - 72.0).clamp(120.0, 420.0);
+                            let (width, height) = fit_preview(w, h, max_width, 220.0);
+                            ui.image(&bitmap)
+                                .size(width, height)
+                                .alt(entry.preview.clone());
+                            ui.text(format!("{w} × {h}")).muted().text_sm();
+                        }
+                        None => {
+                            ui.text("图片文件丢失或无法解码").muted();
+                        }
+                    },
+                    ContentKind::Video => match app.bitmap_for(id).cloned() {
+                        Some(bitmap) => {
+                            let (w, h) = bitmap.size();
+                            let max_width = (ui.window_size().0 - 72.0).clamp(120.0, 420.0);
+                            let (width, height) = fit_preview(w, h, max_width, 220.0);
+                            ui.image(&bitmap)
+                                .size(width, height)
+                                .alt(entry.preview.clone());
+                            ui.text(&entry.preview)
+                                .muted()
+                                .text_sm()
+                                .truncate()
+                                .w_fill();
+                        }
+                        None => {
+                            ui.text(&entry.preview).w_fill().truncate();
+                            ui.text("无法提取视频首帧").muted().text_sm();
+                        }
+                    },
+                    ContentKind::Files => {
+                        let paths: Vec<String> =
+                            serde_json::from_str(&entry.content).unwrap_or_default();
+                        for path in &paths {
+                            ui.row().w_fill().gap(6).items_center().children(|ui| {
+                                ui.icon(IconName::FileText)
+                                    .size(14.0)
+                                    .text_color(t.muted_foreground);
+                                ui.text(path).mono().text_sm().w_fill();
+                            });
+                        }
+                    }
                 }
-                None => {
-                    ui.text("图片文件丢失或无法解码").muted();
-                }
-            },
-            ContentKind::Files => {
-                let paths: Vec<String> =
-                    serde_json::from_str(&entry.content).unwrap_or_default();
-                for path in &paths {
-                    ui.row().gap(6).items_center().children(|ui| {
-                        ui.icon(IconName::FileText).size(14.0).text_color(t.muted_foreground);
-                        ui.text(path).mono().text_sm().selectable();
+
+                if !entry.tags.is_empty() {
+                    ui.flow().gap(6).children(|ui| {
+                        for tag in &entry.tags {
+                            let color = app.tag_color(tag);
+                            ui.row()
+                                .px(8)
+                                .py(2)
+                                .rounded_full()
+                                .bg(color.alpha(0.16))
+                                .children(|ui| {
+                                    ui.text(format!("#{tag}")).text_sm().text_color(color);
+                                });
+                        }
                     });
                 }
-            }
-        });
-
-        // 标签
-        if !entry.tags.is_empty() {
-            ui.flow().gap(6).children(|ui| {
-                for tag in &entry.tags {
-                    let color = app.tag_color(tag);
-                    let active = app.tag_filter.as_deref() == Some(tag.as_str());
-                    if tag_chip(ui, &format!("#{tag}"), color, active).clicked() {
-                        app.tag_filter = Some(tag.clone());
-                    }
+                if !entry.note.is_empty() {
+                    ui.row().w_fill().gap(6).children(|ui| {
+                        ui.icon(IconName::Edit)
+                            .size(13.0)
+                            .text_color(t.muted_foreground);
+                        ui.text(&entry.note).text_sm().w_fill();
+                    });
                 }
             });
-        }
-
-        // 备注
-        if !entry.note.is_empty() {
-            ui.row().w_fill().gap(6).children(|ui| {
-                ui.icon(IconName::Edit).size(13.0).text_color(t.muted_foreground);
-                ui.text(&entry.note).text_sm().w_fill();
-            });
-        }
-
-        // 操作
-        ui.row().w_fill().gap(6).items_center().children(|ui| {
-            if ui.button("粘贴").primary().small().clicked() {
-                actions.paste = Some(id);
-            }
-            if ui.button("仅复制").small().clicked() {
-                actions.copy = Some(id);
-            }
-            if ui
-                .button(if entry.is_pinned { "取消固定" } else { "固定" })
-                .small()
-                .clicked()
-            {
+            if pin_clicked {
                 actions.pin = Some(id);
             }
-            if ui
-                .button(if app.queue.contains(&id) {
-                    "移出队列"
-                } else {
-                    "加入队列"
-                })
-                .small()
-                .clicked()
-            {
-                actions.queue = Some(id);
-            }
-            if ui.button("编辑").small().clicked() {
-                actions.edit = Some(id);
-            }
-            ui.spacer();
-            if ui.button("删除").small().danger().clicked() {
+            if delete_clicked {
                 actions.delete = Some(id);
             }
+            if resp.secondary_clicked() {
+                actions.select = Some(id);
+            }
+            if !pin_clicked && !delete_clicked && resp.clicked() {
+                actions.select = Some(id);
+                actions.paste = Some(id);
+            }
+            let menu = ui.context_menu(&resp).children(|ui| {
+                if ui.menu_item("粘贴").clicked() {
+                    actions.paste = Some(id);
+                }
+                if ui.menu_item("仅复制").clicked() {
+                    actions.copy = Some(id);
+                }
+                ui.menu_separator();
+                if ui
+                    .menu_item(if entry.is_pinned {
+                        "取消固定"
+                    } else {
+                        "固定"
+                    })
+                    .clicked()
+                {
+                    actions.pin = Some(id);
+                }
+                if ui
+                    .menu_item(if app.queue.contains(&id) {
+                        "移出顺序粘贴队列"
+                    } else {
+                        "加入顺序粘贴队列"
+                    })
+                    .clicked()
+                {
+                    actions.queue = Some(id);
+                }
+                ui.menu_separator();
+                if ui.menu_item("编辑备注与标签…").clicked() {
+                    actions.edit = Some(id);
+                }
+                if ui.menu_item("删除").danger().clicked() {
+                    actions.delete = Some(id);
+                }
+            });
+            if menu.is_some() {
+                app.menu_open = true;
+            }
         });
-    });
+    if let Some(id) = scroll_to
+        && let Some(index) = visible.iter().position(|&v| v == id)
+    {
+        ui.scroll_to_row(&list, index);
+    }
 }
 
-fn footer(ui: &mut Ui<'_>, count: usize, in_queue: usize, toast: Option<&str>) {
-    let accent = ui.theme().accent;
-    ui.row()
-        .w_fill()
-        .px(12)
-        .py(6)
-        .gap(10)
-        .items_center()
-        .children(|ui| {
-            ui.text(format!("共 {count} 条")).muted().text_sm();
-            if in_queue > 0 {
-                ui.text(format!("队列 {in_queue}")).muted().text_sm();
-            }
-            if let Some(text) = toast {
-                ui.text(text).text_color(accent).text_sm();
-            }
-            ui.spacer();
-            ui.text("↑↓ 选择 · Enter 粘贴 · Ctrl+Enter 复制 · Ctrl+P 固定 · Ctrl+Q 队列 · Ctrl+E 编辑 · Del 删除")
-                .muted()
-                .text_sm();
-        });
+fn fit_preview(width: u32, height: u32, max_width: f32, max_height: f32) -> (f32, f32) {
+    if width == 0 || height == 0 {
+        return (0.0, 0.0);
+    }
+    let (width, height) = (width as f32, height as f32);
+    let scale = (max_width / width).min(max_height / height).min(1.0);
+    (width * scale, height * scale)
 }
 
 fn edit_dialog(app: &mut NonsClip, ui: &mut Ui<'_>) {
@@ -826,4 +817,22 @@ fn work_area_logical(ui: &Ui<'_>) -> (f32, f32, f32, f32) {
     let (cx, cy) = platform::cursor_pos();
     let (x, y, w, h) = platform::work_area(cx, cy);
     (x / scale, y / scale, w / scale, h / scale)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit_preview;
+
+    #[test]
+    fn preview_size_preserves_aspect_ratio() {
+        let (width, height) = fit_preview(1920, 1080, 420.0, 220.0);
+        assert!((width / height - 16.0 / 9.0).abs() < 0.001);
+        assert!(width <= 420.0 && height <= 220.0);
+
+        let (width, height) = fit_preview(1080, 1920, 420.0, 220.0);
+        assert!((width / height - 9.0 / 16.0).abs() < 0.001);
+        assert!(width <= 420.0 && height <= 220.0);
+
+        assert_eq!(fit_preview(100, 50, 420.0, 220.0), (100.0, 50.0));
+    }
 }

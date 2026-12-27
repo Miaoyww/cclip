@@ -15,7 +15,7 @@ use std::time::Instant;
 use cpui::{App, AppControl, Bitmap, Ui, Waker, Window};
 
 use crate::clipboard;
-use crate::model::{ContentKind, Entry, Settings, data_dir};
+use crate::model::{ContentKind, Entry, Settings, data_dir, is_http_url, thumbnail_name};
 use crate::platform;
 use crate::shell::hotkey;
 use crate::shell::{ShellHandle, spawn_shell};
@@ -33,27 +33,30 @@ pub const DOCK_H: f32 = 96.0;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Filter {
     All,
-    Pinned,
     Text,
     Image,
+    Link,
+    Video,
     Files,
 }
 
 impl Filter {
-    pub const ALL: [Filter; 5] = [
+    pub const ALL: [Filter; 6] = [
         Filter::All,
-        Filter::Pinned,
         Filter::Text,
         Filter::Image,
+        Filter::Link,
+        Filter::Video,
         Filter::Files,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
             Filter::All => "全部",
-            Filter::Pinned => "固定",
             Filter::Text => "文本",
             Filter::Image => "图片",
+            Filter::Link => "链接",
+            Filter::Video => "视频",
             Filter::Files => "文件",
         }
     }
@@ -112,6 +115,7 @@ pub struct NonsClip {
     pub pending_hide: bool,
     pub force_foreground: bool,
     pub was_focused: bool,
+    pub window_pinned: bool,
     pub menu_open: bool,
     pub dock: Option<DockState>,
     pub expand_dock: bool,
@@ -157,6 +161,7 @@ impl NonsClip {
             pending_hide: false,
             force_foreground: false,
             was_focused: false,
+            window_pinned: false,
             menu_open: false,
             dock: None,
             expand_dock: false,
@@ -176,7 +181,34 @@ impl NonsClip {
             app.settings.start_hidden = true;
         }
         app.reload();
+        app.migrate_entry_kinds();
         Ok(app)
+    }
+
+    fn migrate_entry_kinds(&mut self) {
+        let mut changed = false;
+        for entry in &self.entries {
+            let kind = match entry.kind {
+                ContentKind::Text if is_http_url(&entry.content) => Some(ContentKind::Link),
+                ContentKind::Files => {
+                    let paths: Vec<String> =
+                        serde_json::from_str(&entry.content).unwrap_or_default();
+                    if paths.len() == 1 && crate::video::is_video_file(&paths[0]) {
+                        Some(ContentKind::Video)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                self.store.set_kind(entry.id, kind);
+                changed = true;
+            }
+        }
+        if changed {
+            self.reload();
+        }
     }
 
     pub fn reload(&mut self) {
@@ -209,9 +241,10 @@ impl NonsClip {
             .filter(|entry| {
                 let kind_ok = match self.filter {
                     Filter::All => true,
-                    Filter::Pinned => entry.is_pinned,
                     Filter::Text => entry.kind == ContentKind::Text,
                     Filter::Image => entry.kind == ContentKind::Image,
+                    Filter::Link => entry.kind == ContentKind::Link,
+                    Filter::Video => entry.kind == ContentKind::Video,
                     Filter::Files => entry.kind == ContentKind::Files,
                 };
                 let tag_ok = self
@@ -247,11 +280,27 @@ impl NonsClip {
         if self.bitmaps.contains_key(&id) || self.bitmap_broken.contains(&id) {
             return self.bitmaps.get(&id);
         }
-        let entry = self.entry(id)?;
-        if entry.kind != ContentKind::Image {
-            return None;
-        }
-        let path = self.store.images_dir.join(&entry.content);
+        let entry = self.entry(id)?.clone();
+        let path = match entry.kind {
+            ContentKind::Image => self.store.images_dir.join(&entry.content),
+            ContentKind::Video => {
+                let thumbnail = self.store.images_dir.join(thumbnail_name(entry.hash));
+                if !thumbnail.exists() {
+                    let paths: Vec<String> =
+                        serde_json::from_str(&entry.content).unwrap_or_default();
+                    let Some(video) = paths.first() else {
+                        self.bitmap_broken.insert(id);
+                        return None;
+                    };
+                    if !crate::video::extract_first_frame(std::path::Path::new(video), &thumbnail) {
+                        self.bitmap_broken.insert(id);
+                        return None;
+                    }
+                }
+                thumbnail
+            }
+            _ => return None,
+        };
         let Ok(bytes) = std::fs::read(path) else {
             self.bitmap_broken.insert(id);
             return None;

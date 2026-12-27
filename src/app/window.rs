@@ -33,7 +33,9 @@ impl NonsClip {
     }
 
     pub fn show_main(&mut self, app: &mut AppControl<'_>) {
-        
+        if !app.is_window_visible(Window::MAIN) {
+            self.window_pinned = false;
+        }
         self.query.clear();
         self.focus_search = true;
         self.force_foreground = true;

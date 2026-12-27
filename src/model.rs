@@ -5,6 +5,8 @@ pub enum ContentKind {
     #[default]
     Text,
     Image,
+    Link,
+    Video,
     Files,
 }
 
@@ -13,6 +15,8 @@ impl ContentKind {
         match self {
             ContentKind::Text => "text",
             ContentKind::Image => "image",
+            ContentKind::Link => "link",
+            ContentKind::Video => "video",
             ContentKind::Files => "files",
         }
     }
@@ -20,6 +24,8 @@ impl ContentKind {
     pub fn parse(text: &str) -> ContentKind {
         match text {
             "image" => ContentKind::Image,
+            "link" => ContentKind::Link,
+            "video" => ContentKind::Video,
             "files" => ContentKind::Files,
             _ => ContentKind::Text,
         }
@@ -29,6 +35,8 @@ impl ContentKind {
         match self {
             ContentKind::Text => "文本",
             ContentKind::Image => "图片",
+            ContentKind::Link => "链接",
+            ContentKind::Video => "视频",
             ContentKind::Files => "文件",
         }
     }
@@ -38,7 +46,7 @@ impl ContentKind {
 pub struct Entry {
     pub id: i64,
     pub kind: ContentKind,
-    /// 文本内容；图片为 PNG 文件名；文件为 JSON 路径数组。
+    /// 文本/链接为文本内容；图片为 PNG 文件名；视频/文件为 JSON 路径数组。
     pub content: String,
     pub hash: i64,
     pub preview: String,
@@ -144,6 +152,30 @@ pub fn hash_text(text: &str) -> i64 {
     hash_bytes(text.as_bytes())
 }
 
+pub fn thumbnail_name(hash: i64) -> String {
+    format!("{:016x}.png", hash as u64)
+}
+
+pub fn is_http_url(text: &str) -> bool {
+    let text = text.trim();
+    if text.is_empty() || text.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let lower = text.to_ascii_lowercase();
+    let Some(rest) = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.starts_with('.') || authority.ends_with('.') {
+        return false;
+    }
+    let host = authority.rsplit('@').next().unwrap_or(authority);
+    !host.is_empty() && host.chars().any(char::is_alphanumeric)
+}
+
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -203,4 +235,23 @@ pub fn data_dir() -> std::path::PathBuf {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from("."));
     base.join("nonsclip")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_standalone_http_urls() {
+        assert!(is_http_url("https://example.com"));
+        assert!(is_http_url("http://example.com/path?q=1"));
+        assert!(is_http_url("  HTTPS://EXAMPLE.COM/a  "));
+        assert!(is_http_url("http://localhost:3000"));
+        assert!(is_http_url("https://例子.测试/路径"));
+        assert!(!is_http_url("see https://example.com"));
+        assert!(!is_http_url("https://example.com and more"));
+        assert!(!is_http_url("https://"));
+        assert!(!is_http_url("ftp://example.com"));
+        assert!(!is_http_url("hello"));
+    }
 }

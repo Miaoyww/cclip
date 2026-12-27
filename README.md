@@ -5,9 +5,9 @@
 
 ## 功能
 
-- 自动记录剪贴板历史：文本、图片（PNG 落盘）、复制的文件列表
+- 自动记录剪贴板历史：文本、链接、图片（PNG 落盘）、单个视频文件（首帧缩略图）与复制的文件列表
 - 去重（重复内容只保留一条并移到最前）、历史上限自动清理（置顶记录不会被清理）
-- 搜索（匹配内容、备注、标签）、类型筛选（全部 / 固定 / 文本 / 图片 / 文件）、标签筛选
+- 搜索（匹配内容、备注、标签）、类型筛选（全部 / 文本 / 图片 / 链接 / 视频 / 文件）、标签筛选
 - 标签（带颜色）与备注；右键菜单可编辑
 - 固定（置顶）常用内容
 - 回车/单击直接粘贴（模拟 Ctrl+V），Ctrl+Enter 仅复制
@@ -15,7 +15,7 @@
 - 全局热键呼出/隐藏窗口（默认 `Alt+C`，可改）
 - 托盘图标（左键打开/收起，右键菜单：打开、设置、退出）
 - 贴边收起：把窗口拖到屏幕边缘即收成一条细条，鼠标移上去展开
-- 失焦自动隐藏、始终置顶、浅色/深色/跟随系统主题
+- 失焦自动隐藏（标题栏可临时固定窗口，固定后本次显示期间失焦不隐藏）、始终置顶、浅色/深色/跟随系统主题
 - 开机自启、启动时隐藏到托盘、单实例（重复启动会唤起已有窗口）
 - 更新器：从 GitHub Releases API 或自建地址（Cloudflare R1 等）检查版本、下载并运行安装包
 
@@ -51,7 +51,7 @@
 
 ## 数据位置
 
-`%APPDATA%\nonsclip\nonsclip.db`（SQLite，WAL 模式）与 `%APPDATA%\nonsclip\images\`（图片 PNG）。
+`%APPDATA%\nonsclip\nonsclip.db`（SQLite，WAL 模式）与 `%APPDATA%\nonsclip\images\`（图片 PNG 与视频首帧缩略图）。
 
 ## 图标
 
@@ -95,7 +95,7 @@ cargo build --release
 | `src/app/settings.rs` | 设置应用：保存、热键重载、自启、历史上限 |
 | `src/app/event.rs` | 后台线程 → 主应用的事件 |
 | `src/ui/mod.rs` | 共享的主题应用 |
-| `src/ui/main.rs` | 主窗口（搜索、列表、详情、编辑弹窗、贴边收起） |
+| `src/ui/main.rs` | 主窗口（标题栏、搜索、单列条目预览、编辑弹窗、贴边收起） |
 | `src/ui/settings.rs` | 设置窗口 |
 | `src/clipboard.rs` | 剪贴板监听、快照、写入文本 / 文件 / 图片（Win32） |
 | `src/platform/` | Win32：单实例、前台窗口、粘贴模拟、光标 / 工作区、自启、WinHTTP、ShellExecute |
@@ -104,6 +104,7 @@ cargo build --release
 | `src/image/mod.rs` | 图像编解码出口 |
 | `src/image/png.rs` | 极简 PNG 编码器（剪贴板 DIB → PNG） |
 | `src/image/dib.rs` | Windows DIB ↔ RGBA |
+| `src/video.rs` | 视频文件识别与首帧缩略图提取（Media Foundation） |
 | `src/store.rs` | SQLite 存储 |
 | `src/model.rs` | 数据模型、配置、工具函数 |
 | `src/update.rs` | 更新检查 / 下载 / 安装 |

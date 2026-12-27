@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, params};
 
-use crate::model::{ContentKind, Entry, Settings};
+use crate::model::{ContentKind, Entry, Settings, thumbnail_name};
 
 pub struct Store {
     conn: Connection,
@@ -181,6 +181,13 @@ impl Store {
         );
     }
 
+    pub fn set_kind(&self, id: i64, kind: ContentKind) {
+        let _ = self.conn.execute(
+            "UPDATE entries SET kind = ?2 WHERE id = ?1",
+            params![id, kind.as_str()],
+        );
+    }
+
     pub fn set_note(&self, id: i64, note: &str) {
         let _ = self
             .conn
@@ -200,29 +207,31 @@ impl Store {
             .execute("DELETE FROM entries WHERE id = ?1", [id]);
     }
 
-    /// 清理超过上限的最旧非固定记录，返回需要删除的图片文件名。
+    /// 清理超过上限的最旧非固定记录，返回需要删除的图片/视频缩略图文件名。
     pub fn trim(&self, max_entries: usize) -> Vec<String> {
         let mut removed = Vec::new();
         let Ok(mut stmt) = self.conn.prepare(
-            "SELECT id, kind, content FROM entries
+            "SELECT id, kind, content, hash FROM entries
              WHERE is_pinned = 0
              ORDER BY sort_at DESC
              LIMIT -1 OFFSET ?1",
         ) else {
             return removed;
         };
-        let rows: Vec<(i64, String, String)> = stmt
+        let rows: Vec<(i64, String, String, i64)> = stmt
             .query_map([max_entries as i64], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
             })
             .map(|rows| rows.filter_map(Result::ok).collect())
             .unwrap_or_default();
-        for (id, kind, content) in rows {
+        for (id, kind, content, hash) in rows {
             let _ = self
                 .conn
                 .execute("DELETE FROM entries WHERE id = ?1", [id]);
             if kind == "image" {
                 removed.push(content);
+            } else if kind == "video" {
+                removed.push(thumbnail_name(hash));
             }
         }
         removed

@@ -3,7 +3,9 @@
 use std::sync::atomic::Ordering;
 
 use crate::clipboard;
-use crate::model::{ContentKind, Entry, hash_bytes, hash_text, make_preview, now_ms};
+use crate::model::{
+    ContentKind, Entry, hash_bytes, hash_text, is_http_url, make_preview, now_ms, thumbnail_name,
+};
 use crate::platform;
 
 use super::NonsClip;
@@ -44,17 +46,13 @@ impl NonsClip {
             } else {
                 first
             };
-            self.add_entry(
-                ContentKind::Files,
-                content,
-                hash,
-                preview,
-                source,
-                now,
-                0,
-                0,
-                0,
-            );
+            let kind =
+                if snapshot.files.len() == 1 && crate::video::is_video_file(&snapshot.files[0]) {
+                    ContentKind::Video
+                } else {
+                    ContentKind::Files
+                };
+            self.add_entry(kind, content, hash, preview, source, now, 0, 0, 0);
             return;
         }
 
@@ -65,7 +63,7 @@ impl NonsClip {
             if self.take_suppressed(hash) {
                 return;
             }
-            let name = format!("{:016x}.png", hash as u64);
+            let name = thumbnail_name(hash);
             let path = self.store.images_dir.join(&name);
             if std::fs::write(&path, png).is_err() {
                 return;
@@ -94,17 +92,12 @@ impl NonsClip {
             }
             let preview = make_preview(&text);
             let size = text.len() as i64;
-            self.add_entry(
-                ContentKind::Text,
-                text,
-                hash,
-                preview,
-                source,
-                now,
-                0,
-                0,
-                size,
-            );
+            let kind = if is_http_url(&text) {
+                ContentKind::Link
+            } else {
+                ContentKind::Text
+            };
+            self.add_entry(kind, text, hash, preview, source, now, 0, 0, size);
         }
     }
 

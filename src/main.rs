@@ -11,6 +11,7 @@ mod shell;
 mod store;
 mod ui;
 mod update;
+mod video;
 
 use cpui::Options;
 

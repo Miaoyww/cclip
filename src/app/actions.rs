@@ -3,7 +3,7 @@
 use cpui::{AppControl, Window};
 
 use crate::clipboard;
-use crate::model::{ContentKind, now_ms};
+use crate::model::{ContentKind, now_ms, thumbnail_name};
 use crate::platform;
 
 use super::{EditState, NonsClip};
@@ -14,7 +14,7 @@ impl NonsClip {
             return false;
         };
         let ok = match entry.kind {
-            ContentKind::Text => {
+            ContentKind::Text | ContentKind::Link => {
                 clipboard::set_text(&entry.content);
                 true
             }
@@ -25,9 +25,8 @@ impl NonsClip {
                     Err(_) => false,
                 }
             }
-            ContentKind::Files => {
-                let paths: Vec<String> =
-                    serde_json::from_str(&entry.content).unwrap_or_default();
+            ContentKind::Files | ContentKind::Video => {
+                let paths: Vec<String> = serde_json::from_str(&entry.content).unwrap_or_default();
                 clipboard::set_files(&paths);
                 !paths.is_empty()
             }
@@ -104,10 +103,18 @@ impl NonsClip {
     }
 
     pub fn delete_entry(&mut self, id: i64) {
-        if let Some(entry) = self.entry(id).cloned()
-            && entry.kind == ContentKind::Image
-        {
-            let _ = std::fs::remove_file(self.store.images_dir.join(&entry.content));
+        if let Some(entry) = self.entry(id).cloned() {
+            match entry.kind {
+                ContentKind::Image => {
+                    let _ = std::fs::remove_file(self.store.images_dir.join(&entry.content));
+                }
+                ContentKind::Video => {
+                    let _ = std::fs::remove_file(
+                        self.store.images_dir.join(thumbnail_name(entry.hash)),
+                    );
+                }
+                _ => {}
+            }
         }
         self.store.delete_entry(id);
         self.reload();
