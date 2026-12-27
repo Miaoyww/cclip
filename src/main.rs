@@ -1,24 +1,22 @@
-#![windows_subsystem = "windows"]
+﻿#![windows_subsystem = "windows"]
 
 mod app;
-mod event;
-mod hotkey;
+mod clipboard;
 mod icon;
+mod image;
 mod log;
 mod model;
-mod png;
+mod platform;
 mod shell;
 mod store;
-mod ui_main;
-mod ui_settings;
+mod ui;
 mod update;
-mod win;
 
 use cpui::Options;
 
 fn main() -> Result<(), cpui::Error> {
-    if !win::acquire_single_instance("Local\\NonsClip-SingleInstance") {
-        win::notify_running_instance("Local\\NonsClip-Show");
+    if !platform::acquire_single_instance("Local\\NonsClip-SingleInstance") {
+        platform::notify_running_instance("Local\\NonsClip-Show");
         return Ok(());
     }
     let app = match app::NonsClip::new() {

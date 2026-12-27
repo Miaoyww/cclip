@@ -1,10 +1,11 @@
-use cpui::{Align, IconName, Key, Ui};
+﻿use cpui::{Align, IconName, Key, Ui};
 
-use crate::app::{NonsClip, apply_theme};
-use crate::hotkey;
+use crate::app::NonsClip;
+use crate::ui::apply_theme;
+use crate::shell::hotkey;
 use crate::model::data_dir;
 use crate::update::{UpdateStatus, VERSION};
-use crate::win;
+use crate::platform;
 
 pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
     apply_theme(&app.settings, ui);
@@ -70,7 +71,7 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
         }
     }
     if open_data_dir {
-        win::shell_open(&data_dir().to_string_lossy());
+        platform::shell_open(&data_dir().to_string_lossy());
     }
     if quit_app {
         app.quit = true;

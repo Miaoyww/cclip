@@ -1,10 +1,10 @@
-//! 更新器：从 GitHub Releases API 或自建（Cloudflare R1 等）地址读取最新版本，
+﻿//! 更新器：从 GitHub Releases API 或自建（Cloudflare R1 等）地址读取最新版本，
 //! 下载安装包并交给系统运行。
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use crate::win;
+use crate::platform;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -60,7 +60,7 @@ impl Updater {
         let url = url.to_string();
         std::thread::spawn(move || {
             let result = (|| -> Result<UpdateStatus, String> {
-                let body = win::http_get(&url, 2 << 20)?;
+                let body = platform::http_get(&url, 2 << 20)?;
                 let text = String::from_utf8_lossy(&body).into_owned();
                 let (version, url, notes) = parse_release(&text)?;
                 if compare_versions(&version, VERSION) <= 0 {
@@ -104,7 +104,7 @@ impl Updater {
                     *t = total;
                 }
             };
-            let result = win::http_get_with(&url, 512 << 20, &mut progress)
+            let result = platform::http_get_with(&url, 512 << 20, &mut progress)
                 .and_then(|bytes| std::fs::write(&target, bytes).map_err(|e| e.to_string()));
             match result {
                 Ok(()) => me.set(UpdateStatus::Ready {
@@ -120,7 +120,7 @@ impl Updater {
         let UpdateStatus::Ready { path, .. } = self.status() else {
             return Err("还没有下载完成的安装包".into());
         };
-        win::run_installer(&path)
+        platform::run_installer(&path)
     }
 }
 

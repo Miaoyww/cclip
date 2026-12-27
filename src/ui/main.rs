@@ -1,10 +1,11 @@
-use std::time::{Duration, Instant};
+﻿use std::time::{Duration, Instant};
 
 use cpui::{Color, IconName, Key, Shortcut, Ui};
 
-use crate::app::{NonsClip, DOCK_H, DOCK_W, DockState, Filter, apply_theme};
+use crate::app::{NonsClip, DOCK_H, DOCK_W, DockState, Filter};
+use crate::ui::apply_theme;
 use crate::model::{ContentKind, format_time, now_ms};
-use crate::win;
+use crate::platform;
 
 #[derive(Default)]
 struct Actions {
@@ -32,7 +33,7 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
         return;
     }
     if std::mem::take(&mut app.force_foreground) {
-        win::bring_to_front_by_title("NonsClip");
+        platform::bring_to_front_by_title("NonsClip");
     }
 
     let hide_after = std::mem::take(&mut app.pending_hide);
@@ -762,7 +763,7 @@ fn edge_dock(app: &mut NonsClip, ui: &mut Ui<'_>) -> bool {
     };
 
     // 光标（逻辑像素）
-    let (cx, cy) = win::cursor_pos();
+    let (cx, cy) = platform::cursor_pos();
     let (cx, cy) = (cx / scale, cy / scale);
 
     if dock.collapsed {
@@ -829,7 +830,7 @@ fn edge_dock(app: &mut NonsClip, ui: &mut Ui<'_>) -> bool {
 
 fn work_area_logical(ui: &Ui<'_>) -> (f32, f32, f32, f32) {
     let scale = ui.scale_factor().max(0.1);
-    let (cx, cy) = win::cursor_pos();
-    let (x, y, w, h) = win::work_area(cx, cy);
+    let (cx, cy) = platform::cursor_pos();
+    let (x, y, w, h) = platform::work_area(cx, cy);
     (x / scale, y / scale, w / scale, h / scale)
 }

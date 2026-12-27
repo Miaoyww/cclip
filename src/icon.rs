@@ -1,4 +1,4 @@
-//! 应用图标（窗口 + 托盘）。
+﻿//! 应用图标（窗口 + 托盘）。
 //!
 //! 加载顺序：
 //! 1. 运行时可替换的文件：`icon.ico` / `icon.png`（exe 同目录、`assets/` 子目录、当前目录的 `assets/`）；
@@ -131,7 +131,7 @@ fn decode_ico(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let raw_height = i32::from_le_bytes(dib[8..12].try_into().ok()?);
     let height = raw_height / 2;
     dib[8..12].copy_from_slice(&height.to_le_bytes());
-    let (width, height, mut rgba) = crate::win::dib_to_rgba(&dib)?;
+    let (width, height, mut rgba) = crate::image::dib_to_rgba(&dib)?;
 
     // AND 掩码：1 位/像素，位于 XOR 像素数据之后，每行按 32 位对齐。
     let bytes_per_pixel = (bit_count / 8).max(1) as usize;
@@ -295,7 +295,7 @@ mod tests {
     #[ignore = "调试用：导出当前图标到临时目录"]
     fn dump_icon() {
         let (w, h, rgba) = super::app_icon_rgba();
-        let png = crate::png::encode_rgba(w, h, &rgba);
+        let png = crate::image::encode_rgba(w, h, &rgba);
         let path = std::env::temp_dir().join("nonsclip-icon.png");
         std::fs::write(&path, png).unwrap();
         println!("wrote {}", path.display());

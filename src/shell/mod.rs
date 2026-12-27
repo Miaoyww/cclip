@@ -1,6 +1,8 @@
 ﻿//! 托盘图标 + 全局热键线程：一个线程里创建 tray-icon 与 global-hotkey，
 //! 并运行 Win32 消息循环（两者都要求创建线程上有消息循环）。
 
+pub mod hotkey;
+
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -14,7 +16,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     TranslateMessage, WM_APP,
 };
 
-use crate::event::AppEvent;
+use crate::app::event::AppEvent;
 use crate::icon;
 
 pub enum ShellCommand {

@@ -88,15 +88,24 @@ cargo build --release
 | 文件 | 内容 |
 | --- | --- |
 | `src/main.rs` | 入口、单实例、`run_in_background` |
-| `src/app.rs` | 应用状态、`App` 实现、采集/粘贴/队列/设置逻辑 |
-| `src/ui_main.rs` | 主窗口（搜索、列表、详情、编辑弹窗、贴边收起） |
-| `src/ui_settings.rs` | 设置窗口 |
+| `src/app/mod.rs` | 应用状态、`App` 实现、事件循环 |
+| `src/app/capture.rs` | 剪贴板采集：快照 → 去重入库 |
+| `src/app/actions.rs` | 条目操作：复制、粘贴、顺序队列、删除、固定、编辑 |
+| `src/app/window.rs` | 主窗口 / 设置窗口的显示与位置 |
+| `src/app/settings.rs` | 设置应用：保存、热键重载、自启、历史上限 |
+| `src/app/event.rs` | 后台线程 → 主应用的事件 |
+| `src/ui/mod.rs` | 共享的主题应用 |
+| `src/ui/main.rs` | 主窗口（搜索、列表、详情、编辑弹窗、贴边收起） |
+| `src/ui/settings.rs` | 设置窗口 |
+| `src/clipboard.rs` | 剪贴板监听、快照、写入文本 / 文件 / 图片（Win32） |
+| `src/platform/` | Win32：单实例、前台窗口、粘贴模拟、光标 / 工作区、自启、WinHTTP、ShellExecute |
+| `src/shell/mod.rs` | 托盘图标 + 全局热键线程 |
+| `src/shell/hotkey.rs` | 热键文本解析与显示 |
+| `src/image/mod.rs` | 图像编解码出口 |
+| `src/image/png.rs` | 极简 PNG 编码器（剪贴板 DIB → PNG） |
+| `src/image/dib.rs` | Windows DIB ↔ RGBA |
 | `src/store.rs` | SQLite 存储 |
 | `src/model.rs` | 数据模型、配置、工具函数 |
-| `src/win.rs` | Win32：剪贴板监听/读写、前台窗口、粘贴模拟、自启、WinHTTP |
-| `src/shell.rs` | 托盘图标 + 全局热键线程 |
-| `src/capture` 相关 | 剪贴板监听 → 快照 → 去重入库（见 `app.rs::capture`） |
-| `src/hotkey.rs` | 热键文本解析与显示 |
 | `src/update.rs` | 更新检查 / 下载 / 安装 |
-| `src/png.rs` | 极简 PNG 编码器（剪贴板 DIB → PNG） |
 | `src/icon.rs` | 图标加载：assets PNG/ICO（含 ICO 解码）、降采样、程序化兜底 |
+| `src/log.rs` | 调试日志 |
