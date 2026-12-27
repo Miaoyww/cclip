@@ -53,6 +53,25 @@
 
 `%APPDATA%\cclip\cclip.db`（SQLite，WAL 模式）与 `%APPDATA%\cclip\images\`（图片 PNG）。
 
+## 图标
+
+`assets/icon.svg` 是图标源文件，`assets/icon.png`（256×256）与 `assets/icon.ico`（16/32/48/64/256）
+由它导出。改动 SVG 后执行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make-icon.ps1
+```
+
+脚本用无头 Chrome/Edge 把 SVG 光栅化成透明背景 PNG，并打包成多尺寸 ICO。
+
+应用启动时按以下顺序取图标（`src/icon.rs`）：
+
+1. 运行目录旁的可替换文件：`icon.ico` / `icon.png`（exe 同目录、`assets/` 子目录、当前目录的 `assets/`）；
+2. 编译期嵌入的 `assets/icon.png`（`include_bytes!`，与 Tauri 打包图标的方式一致）；
+3. 程序化绘制的兜底设计（`render()`）。
+
+窗口图标用 `Options::icon(Bitmap)`（cpui 内置 PNG 解码），托盘图标取同一份 RGBA 缩到 32×32。
+
 ## 构建
 
 ```powershell
@@ -80,4 +99,4 @@ cargo build --release
 | `src/hotkey.rs` | 热键文本解析与显示 |
 | `src/update.rs` | 更新检查 / 下载 / 安装 |
 | `src/png.rs` | 极简 PNG 编码器（剪贴板 DIB → PNG） |
-| `src/icon.rs` | 程序化生成应用/托盘图标 |
+| `src/icon.rs` | 图标加载：assets PNG/ICO（含 ICO 解码）、降采样、程序化兜底 |

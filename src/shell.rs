@@ -211,7 +211,7 @@ fn build_tray() -> Option<tray_icon::TrayIcon> {
     let separator = PredefinedMenuItem::separator();
     let _ = menu.append_items(&[&show, &settings, &separator, &quit]);
 
-    let (width, height, rgba) = icon::app_icon_rgba();
+    let (width, height, rgba) = icon::tray_icon_rgba();
     let icon = match tray_icon::Icon::from_rgba(rgba, width, height) {
         Ok(icon) => icon,
         Err(error) => {

@@ -284,7 +284,7 @@ pub fn clipboard_snapshot() -> ClipboardSnapshot {
     snapshot
 }
 
-fn dib_to_rgba(dib: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+pub(crate) fn dib_to_rgba(dib: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     if dib.len() < 40 {
         return None;
     }
