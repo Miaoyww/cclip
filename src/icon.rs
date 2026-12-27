@@ -1,4 +1,4 @@
-﻿//! 应用图标（窗口 + 托盘）。
+//! 应用图标（窗口 + 托盘）。
 //!
 //! 加载顺序：
 //! 1. 运行时可替换的文件：`icon.ico` / `icon.png`（exe 同目录、`assets/` 子目录、当前目录的 `assets/`）；
@@ -10,6 +10,7 @@
 use std::path::PathBuf;
 
 const EMBEDDED_PNG: &[u8] = include_bytes!("../assets/icon.png");
+const EMBEDDED_TRAY_PNG: &[u8] = include_bytes!("../assets/tray.png");
 const DESIGN_SIZE: f32 = 512.0;
 
 /// 返回 (宽, 高, RGBA 非预乘) 的应用图标。
@@ -23,8 +24,11 @@ pub fn app_icon_rgba() -> (u32, u32, Vec<u8>) {
     render(64)
 }
 
-/// 托盘图标（32×32，由当前图标缩放而来）。
+/// 托盘图标（优先使用编译期嵌入的托盘专用 64×64 图标，失败时回退至应用图标降采样）。
 pub fn tray_icon_rgba() -> (u32, u32, Vec<u8>) {
+    if let Some(icon) = decode_png(EMBEDDED_TRAY_PNG) {
+        return icon;
+    }
     let (w, h, rgba) = app_icon_rgba();
     if w == 32 && h == 32 {
         return (w, h, rgba);
@@ -100,7 +104,11 @@ fn decode_ico(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
         if base + 16 > bytes.len() {
             break;
         }
-        let w = if bytes[base] == 0 { 256 } else { u32::from(bytes[base]) };
+        let w = if bytes[base] == 0 {
+            256
+        } else {
+            u32::from(bytes[base])
+        };
         let h = if bytes[base + 1] == 0 {
             256
         } else {
@@ -306,8 +314,30 @@ mod tests {
         let icon = super::decode_png(super::EMBEDDED_PNG).expect("assets/icon.png 可解码");
         assert!(icon.0 >= 64 && icon.1 >= 64);
         let tray = super::tray_icon_rgba();
-        assert_eq!(tray.0, 32);
-        assert_eq!(tray.2.len(), 32 * 32 * 4);
+        assert_eq!(tray.0, 64);
+        assert_eq!(tray.1, 64);
+        assert_eq!(tray.2.len(), 64 * 64 * 4);
+    }
+
+    #[test]
+    fn embedded_tray_png_is_full_bleed_rounded_white() {
+        let (width, height, rgba) =
+            super::decode_png(super::EMBEDDED_TRAY_PNG).expect("assets/tray.png 可解码");
+        assert_eq!((width, height), (64, 64));
+        let width = width as usize;
+        let height = height as usize;
+        let edge_midpoints = [
+            (width / 2) * 4,
+            ((height - 1) * width + width / 2) * 4,
+            ((height / 2) * width) * 4,
+            ((height / 2) * width + width - 1) * 4,
+        ];
+        for offset in edge_midpoints {
+            assert_eq!(rgba[offset], 255, "edge midpoint should be white");
+            assert_eq!(rgba[offset + 1], 255, "edge midpoint should be white");
+            assert_eq!(rgba[offset + 2], 255, "edge midpoint should be white");
+            assert_eq!(rgba[offset + 3], 255, "edge midpoint should be opaque");
+        }
     }
 
     #[test]
