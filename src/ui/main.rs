@@ -73,15 +73,8 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
         app.was_focused = false;
     }
     if actions.settings {
-        let mut options = cpui::Options::new("NonsClip 设置")
-            .size(580.0, 640.0)
-            .min_size(480.0, 420.0)
-            .resizable(true);
-        if let Some(icon) = crate::icon::app_icon_bitmap() {
-            options = options.icon(icon);
-        }
         app.settings_was_open = true;
-        ui.open_window(cpui::Window::named("settings"), options);
+        ui.open_window(cpui::Window::named("settings"), app.settings_options());
     }
 
     if focused {

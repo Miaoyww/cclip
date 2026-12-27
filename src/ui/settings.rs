@@ -28,6 +28,7 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
             .py(14)
             .items_center()
             .gap(8)
+            .drag_window()
             .children(|ui| {
                 let accent = ui.theme().accent;
                 ui.icon(IconName::Settings)
@@ -35,6 +36,18 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
                     .text_color(accent);
                 ui.heading("NonsClip 设置");
                 ui.text(format!("v{VERSION}")).muted().text_sm();
+                ui.spacer();
+                if ui
+                    .button("关闭")
+                    .icon(IconName::Close)
+                    .icon_only()
+                    .ghost()
+                    .small()
+                    .tooltip("关闭 (Esc)")
+                    .clicked()
+                {
+                    ui.request_close();
+                }
             });
         ui.separator();
         ui.scroll().fill().w_fill().children(|ui| {

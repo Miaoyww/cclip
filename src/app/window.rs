@@ -60,6 +60,18 @@ impl NonsClip {
         app.open_window(Window::MAIN, self.main_options(x, y, false));
     }
 
+    pub fn settings_options(&self) -> Options {
+        let mut options = Options::new("NonsClip 设置")
+            .size(580.0, 640.0)
+            .min_size(480.0, 420.0)
+            .decorations(false)
+            .resizable(true);
+        if let Some(icon) = crate::icon::app_icon_bitmap() {
+            options = options.icon(icon);
+        }
+        options
+    }
+
     pub fn show_settings(&mut self, app: &mut AppControl<'_>) {
         let settings_window = Window::named("settings");
         self.settings_was_open = true;
@@ -68,13 +80,6 @@ impl NonsClip {
             app.focus_window(settings_window);
             return;
         }
-        let mut options = Options::new("NonsClip 设置")
-            .size(580.0, 640.0)
-            .min_size(480.0, 420.0)
-            .resizable(true);
-        if let Some(icon) = crate::icon::app_icon_bitmap() {
-            options = options.icon(icon);
-        }
-        app.open_window(settings_window, options);
+        app.open_window(settings_window, self.settings_options());
     }
 }
