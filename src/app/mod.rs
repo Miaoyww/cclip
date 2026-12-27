@@ -15,7 +15,9 @@ use std::time::Instant;
 use cpui::{App, AppControl, Bitmap, Ui, Waker, Window};
 
 use crate::clipboard;
-use crate::model::{ContentKind, Entry, Settings, data_dir, is_http_url, thumbnail_name};
+use crate::model::{
+    ContentKind, Entry, Settings, app_icon_name, data_dir, is_http_url, thumbnail_name,
+};
 use crate::platform;
 use crate::shell::hotkey;
 use crate::shell::{ShellHandle, spawn_shell};
@@ -100,6 +102,7 @@ pub struct NonsClip {
     pub tag_colors: HashMap<String, i64>,
     pub bitmaps: HashMap<i64, Bitmap>,
     pub bitmap_broken: HashSet<i64>,
+    pub app_icons: HashMap<String, Option<Bitmap>>,
     pub edit: Option<EditState>,
 
     pub events_tx: Sender<AppEvent>,
@@ -148,6 +151,7 @@ impl NonsClip {
             tag_colors: HashMap::new(),
             bitmaps: HashMap::new(),
             bitmap_broken: HashSet::new(),
+            app_icons: HashMap::new(),
             edit: None,
             events_tx,
             events_rx,
@@ -315,6 +319,32 @@ impl NonsClip {
                 None
             }
         }
+    }
+
+    pub fn app_icon_for(&mut self, source_app: &str) -> Option<&Bitmap> {
+        if source_app.is_empty() {
+            return None;
+        }
+        if !self.app_icons.contains_key(source_app) {
+            let icon = self.load_app_icon(source_app);
+            self.app_icons.insert(source_app.to_string(), icon);
+        }
+        self.app_icons.get(source_app).and_then(Option::as_ref)
+    }
+
+    fn load_app_icon(&self, source_app: &str) -> Option<Bitmap> {
+        let path = self.store.images_dir.join(app_icon_name(source_app));
+        if let Ok(bytes) = std::fs::read(&path)
+            && let Ok(bitmap) = Bitmap::from_png(&bytes)
+        {
+            return Some(bitmap);
+        }
+        let (width, height, rgba) = platform::source_app_icon(source_app)?;
+        let png = crate::image::encode_rgba(width, height, &rgba);
+        if !png.is_empty() {
+            let _ = std::fs::write(&path, png);
+        }
+        Bitmap::from_rgba(width, height, rgba)
     }
 
     // ------------------------------------------------------------------

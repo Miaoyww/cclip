@@ -47,7 +47,6 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
     app.menu_open = false;
     ui.column().fill().children(|ui| {
         title_bar(app, ui, &mut actions);
-        search_bar(app, ui);
         filter_bar(app, ui, &mut actions);
         ui.separator();
         body(app, ui, &mut actions);
@@ -169,22 +168,47 @@ fn keyboard(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
 
 fn title_bar(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
     let pinned = app.window_pinned;
+    let focus = std::mem::take(&mut app.focus_search);
+    let t = ui.theme();
     ui.row()
         .w_fill()
-        .px(12)
-        .py(8)
-        .gap(6)
+        .px(16)
+        .py(6)
+        .gap(8)
         .items_center()
         .drag_window()
         .children(|ui| {
-            ui.text("NonsClip").font_medium();
-            ui.spacer();
+            let search = cpui::Style::row()
+                .w_fill()
+                .h(38.0)
+                .px(10.0)
+                .gap(8.0)
+                .items_center()
+                .bg(t.muted)
+                .rounded(10.0);
+            ui.container(search)
+                .focus_within(|s| s.ring(2.0, t.ring))
+                .children(|ui| {
+                    let resp = {
+                        let input = ui
+                            .text_input(&mut app.query)
+                            .unframed()
+                            .w_fill()
+                            .icon(IconName::Search)
+                            .placeholder("搜索剪贴板历史…")
+                            .clearable();
+                        input.response()
+                    };
+                    if focus {
+                        ui.focus(&resp);
+                    }
+                    app.search_focused = resp.focused();
+                });
             if ui
                 .button("固定窗口")
                 .icon(IconName::Pin)
                 .icon_only()
-                .small()
-                .when(pinned, |b| b.primary())
+                .when(pinned, |b| b.link())
                 .when(!pinned, |b| b.ghost())
                 .tooltip(if pinned {
                     "取消固定窗口"
@@ -197,10 +221,9 @@ fn title_bar(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
             }
             if ui
                 .button("设置")
-                .icon(IconName::Settings)
+                .icon(IconName::Gear)
                 .icon_only()
                 .ghost()
-                .small()
                 .tooltip("设置 (Ctrl+O)")
                 .clicked()
             {
@@ -211,7 +234,6 @@ fn title_bar(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
                 .icon(IconName::Close)
                 .icon_only()
                 .ghost()
-                .small()
                 .tooltip("关闭 (Esc)")
                 .clicked()
             {
@@ -220,51 +242,15 @@ fn title_bar(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
         });
 }
 
-fn search_bar(app: &mut NonsClip, ui: &mut Ui<'_>) {
-    let focus = std::mem::take(&mut app.focus_search);
-    ui.row()
-        .w_fill()
-        .px(12)
-        .pb(8)
-        .gap(8)
-        .items_center()
-        .children(|ui| {
-            let accent = ui.theme().accent;
-            ui.icon(IconName::Clipboard)
-                .size(20.0)
-                .text_color(accent);
-            let resp = {
-                let input = ui
-                    .text_input(&mut app.query)
-                    .w_fill()
-                    .placeholder("搜索剪贴板历史…")
-                    .clearable();
-                input.response()
-            };
-            if focus {
-                ui.focus(&resp);
-            }
-            app.search_focused = resp.focused();
-        });
-}
-
 fn filter_bar(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
-    let t = ui.theme();
     let tags = app.all_tags();
-    ui.column().w_fill().px(12).pb(8).gap(6).children(|ui| {
-        ui.row().w_fill().gap(6).items_center().children(|ui| {
-            for filter in Filter::ALL {
-                let selected = app.filter == filter;
-                if ui
-                    .button(filter.label())
-                    .small()
-                    .when(selected, |b| b.primary())
-                    .when(!selected, |b| b.ghost())
-                    .clicked()
-                {
-                    app.filter = filter;
-                }
-            }
+    let tabs: Vec<(Filter, &str)> = Filter::ALL
+        .iter()
+        .map(|filter| (*filter, filter.label()))
+        .collect();
+    ui.column().w_fill().px(16).pb(8).gap(8).children(|ui| {
+        ui.row().w_fill().gap(8).items_center().children(|ui| {
+            ui.tabs(&mut app.filter, &tabs);
             ui.spacer();
             if !app.queue.is_empty() {
                 ui.badge(format!("顺序粘贴队列 {}", app.queue.len()))
@@ -298,7 +284,6 @@ fn filter_bar(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
                 }
             });
         }
-        let _ = t;
     });
 }
 
@@ -327,29 +312,32 @@ fn body(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
         app.selected_id = selected_id;
     }
     let scroll_to = app.scroll_to.take();
+    let t = ui.theme();
     if visible.is_empty() {
         ui.column()
             .fill()
             .items_center()
             .justify_center()
+            .gap(8.0)
             .children(|ui| {
-                ui.empty("没有记录")
-                    .icon(IconName::Clipboard)
-                    .description("复制一些文本、图片、链接、视频或文件后，会出现在这里");
+                ui.icon(IconName::Clipboard)
+                    .size(28.0)
+                    .text_color(t.muted_foreground);
+                ui.text("没有记录").font_semibold();
+                ui.text("复制一些文本、图片、链接、视频或文件后，会出现在这里")
+                    .muted()
+                    .text_sm();
             });
         return;
     }
 
-    let t = ui.theme();
-    let selected_bg = t.background.mix(t.accent, 0.16);
-    let hover_bg = t.background.mix(t.foreground, 0.05);
-    let stripe = t.background.mix(t.foreground, 0.02);
+    let selected_bg = t.background.mix(t.accent, 0.09);
     let now = now_ms();
     let list = ui
         .list(visible.len())
         .estimated_row_height(96.0)
         .fill()
-        .scrollbar_gutter()
+        .scrollbar(cpui::Scrollbar::Never)
         .row_key(|row| visible[row])
         .show(|ui, row| {
             let id = visible[row];
@@ -359,8 +347,6 @@ fn body(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
             let selected = selected_id == Some(id);
             let base = if selected {
                 selected_bg
-            } else if row % 2 == 1 {
-                stripe
             } else {
                 t.background
             };
@@ -369,13 +355,37 @@ fn body(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
             let style = ui
                 .column()
                 .w_fill()
-                .px(14)
-                .py(10)
-                .gap(8)
+                .mx(10)
+                .my(2)
+                .px(16)
+                .py(14)
+                .gap(10)
+                .rounded(13.0)
                 .bg(base)
-                .hover(move |s| s.bg(if selected { selected_bg } else { hover_bg }));
+                .hover(move |s| {
+                    s.bg(if selected { selected_bg } else { t.surface })
+                        .shadow(10, 2, t.shadow)
+                });
             let (_, resp) = style.children_with_response(|ui| {
                 ui.row().w_fill().gap(8).items_center().children(|ui| {
+                    if selected {
+                        ui.container(
+                            cpui::Style::default()
+                                .w(3.0)
+                                .h(14.0)
+                                .rounded(999.0)
+                                .bg(t.accent),
+                        )
+                        .children(|_| {});
+                    }
+                    if !entry.source_app.is_empty() {
+                        if let Some(icon) = app.app_icon_for(&entry.source_app).cloned() {
+                            ui.image(&icon)
+                                .size(16.0, 16.0)
+                                .alt(format!("{} 图标", entry.source_app));
+                        }
+                        ui.text(&entry.source_app).text_sm().muted().truncate();
+                    }
                     let kind_color = if selected {
                         t.accent
                     } else {
@@ -385,9 +395,6 @@ fn body(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
                         .text_sm()
                         .font_medium()
                         .text_color(kind_color);
-                    if !entry.source_app.is_empty() {
-                        ui.text(&entry.source_app).text_sm().muted().truncate();
-                    }
                     ui.spacer();
                     if ui
                         .button(if entry.is_pinned {
@@ -398,7 +405,7 @@ fn body(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
                         .icon(IconName::Pin)
                         .icon_only()
                         .small()
-                        .when(entry.is_pinned, |b| b.primary())
+                        .when(entry.is_pinned, |b| b.link())
                         .when(!entry.is_pinned, |b| b.ghost())
                         .tooltip(if entry.is_pinned {
                             "取消固定"
@@ -440,9 +447,19 @@ fn body(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
                             let (w, h) = bitmap.size();
                             let max_width = (ui.window_size().0 - 72.0).clamp(120.0, 420.0);
                             let (width, height) = fit_preview(w, h, max_width, 220.0);
-                            ui.image(&bitmap)
-                                .size(width, height)
-                                .alt(entry.preview.clone());
+                            ui.container(
+                                cpui::Style::default()
+                                    .size(width, height)
+                                    .rounded(12.0)
+                                    .border(1, t.border)
+                                    .overflow_hidden(),
+                            )
+                            .self_start()
+                            .children(|ui| {
+                                ui.image(&bitmap)
+                                    .size(width, height)
+                                    .alt(entry.preview.clone());
+                            });
                             ui.text(format!("{w} × {h}")).muted().text_sm();
                         }
                         None => {
@@ -454,9 +471,19 @@ fn body(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
                             let (w, h) = bitmap.size();
                             let max_width = (ui.window_size().0 - 72.0).clamp(120.0, 420.0);
                             let (width, height) = fit_preview(w, h, max_width, 220.0);
-                            ui.image(&bitmap)
-                                .size(width, height)
-                                .alt(entry.preview.clone());
+                            ui.container(
+                                cpui::Style::default()
+                                    .size(width, height)
+                                    .rounded(12.0)
+                                    .border(1, t.border)
+                                    .overflow_hidden(),
+                            )
+                            .self_start()
+                            .children(|ui| {
+                                ui.image(&bitmap)
+                                    .size(width, height)
+                                    .alt(entry.preview.clone());
+                            });
                             ui.text(&entry.preview)
                                 .muted()
                                 .text_sm()
@@ -472,12 +499,7 @@ fn body(app: &mut NonsClip, ui: &mut Ui<'_>, actions: &mut Actions) {
                         let paths: Vec<String> =
                             serde_json::from_str(&entry.content).unwrap_or_default();
                         for path in &paths {
-                            ui.row().w_fill().gap(6).items_center().children(|ui| {
-                                ui.icon(IconName::FileText)
-                                    .size(14.0)
-                                    .text_color(t.muted_foreground);
-                                ui.text(path).mono().text_sm().w_fill();
-                            });
+                            ui.text(path).mono().text_sm().w_fill();
                         }
                     }
                 }

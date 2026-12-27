@@ -1,7 +1,6 @@
 ﻿//! 窗口：前台窗口、激活置顶、活动应用与粘贴模拟。
 
-use std::ffi::OsString;
-use std::os::windows::ffi::OsStringExt;
+use std::path::Path;
 use std::time::Duration;
 
 use windows::Win32::Foundation::{CloseHandle, HWND};
@@ -68,21 +67,45 @@ pub fn bring_to_front_by_title(title: &str) -> bool {
     }
 }
 
-/// 当前前台窗口对应的进程名（不含 .exe）。
-pub fn active_app() -> String {
+/// 当前前台窗口的应用信息：进程名（不含 .exe）与可选图标。
+pub struct ActiveApp {
+    pub name: String,
+    pub icon: Option<(u32, u32, Vec<u8>)>,
+}
+
+pub fn active_app() -> ActiveApp {
     unsafe {
         let hwnd = GetForegroundWindow();
         if hwnd.0.is_null() {
-            return String::new();
+            return ActiveApp {
+                name: String::new(),
+                icon: None,
+            };
         }
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        if pid == 0 {
-            return String::new();
-        }
-        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
-            return String::new();
+        let Some(path) = process_path(pid) else {
+            return ActiveApp {
+                name: String::new(),
+                icon: super::app_icon::from_window(hwnd),
+            };
         };
+        let name = Path::new(&path)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let icon = super::app_icon::from_window(hwnd)
+            .or_else(|| super::app_icon::from_executable(&path));
+        ActiveApp { name, icon }
+    }
+}
+
+pub(crate) fn process_path(pid: u32) -> Option<String> {
+    if pid == 0 {
+        return None;
+    }
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; 1024];
         let mut len = buf.len() as u32;
         let ok = QueryFullProcessImageNameW(
@@ -94,16 +117,9 @@ pub fn active_app() -> String {
         .is_ok();
         let _ = CloseHandle(process);
         if !ok || len == 0 {
-            return String::new();
+            return None;
         }
-        let path = OsString::from_wide(&buf[..len as usize])
-            .to_string_lossy()
-            .into_owned();
-        path.rsplit('\\')
-            .next()
-            .unwrap_or_default()
-            .trim_end_matches(".exe")
-            .to_string()
+        Some(String::from_utf16_lossy(&buf[..len as usize]))
     }
 }
 

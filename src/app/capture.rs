@@ -4,7 +4,8 @@ use std::sync::atomic::Ordering;
 
 use crate::clipboard;
 use crate::model::{
-    ContentKind, Entry, hash_bytes, hash_text, is_http_url, make_preview, now_ms, thumbnail_name,
+    ContentKind, Entry, app_icon_name, hash_bytes, hash_text, is_http_url, make_preview, now_ms,
+    thumbnail_name,
 };
 use crate::platform;
 
@@ -24,7 +25,12 @@ impl NonsClip {
         self.ingest(snapshot, source, now);
     }
 
-    fn ingest(&mut self, snapshot: clipboard::Snapshot, source: String, now: i64) {
+    fn ingest(&mut self, snapshot: clipboard::Snapshot, source: platform::ActiveApp, now: i64) {
+        let platform::ActiveApp {
+            name: source,
+            icon,
+        } = source;
+        self.cache_source_icon(&source, icon.as_ref());
         if self.settings.capture_files && !snapshot.files.is_empty() {
             let content = serde_json::to_string(&snapshot.files).unwrap_or_default();
             let hash = hash_text(&content);
@@ -109,6 +115,22 @@ impl NonsClip {
         } else {
             false
         }
+    }
+
+    fn cache_source_icon(&mut self, source_app: &str, icon: Option<&(u32, u32, Vec<u8>)>) {
+        if source_app.is_empty() {
+            return;
+        }
+        if let Some((width, height, rgba)) = icon {
+            let path = self.store.images_dir.join(app_icon_name(source_app));
+            if !path.exists() {
+                let png = crate::image::encode_rgba(*width, *height, rgba);
+                if !png.is_empty() {
+                    let _ = std::fs::write(path, png);
+                }
+            }
+        }
+        self.app_icons.remove(source_app);
     }
 
     #[allow(clippy::too_many_arguments)]

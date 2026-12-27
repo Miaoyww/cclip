@@ -156,6 +156,10 @@ pub fn thumbnail_name(hash: i64) -> String {
     format!("{:016x}.png", hash as u64)
 }
 
+pub fn app_icon_name(source_app: &str) -> String {
+    format!("app-{:016x}.png", hash_text(source_app) as u64)
+}
+
 pub fn is_http_url(text: &str) -> bool {
     let text = text.trim();
     if text.is_empty() || text.chars().any(char::is_whitespace) {

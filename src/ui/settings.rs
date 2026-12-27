@@ -25,17 +25,15 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
         ui.row()
             .w_fill()
             .px(20)
-            .py(14)
+            .py(16)
             .items_center()
-            .gap(8)
+            .gap(10)
             .drag_window()
             .children(|ui| {
-                let accent = ui.theme().accent;
-                ui.icon(IconName::Settings)
-                    .size(20.0)
-                    .text_color(accent);
-                ui.heading("NonsClip 设置");
-                ui.text(format!("v{VERSION}")).muted().text_sm();
+                ui.column().gap(2).children(|ui| {
+                    ui.title("NonsClip 设置");
+                    ui.text(format!("v{VERSION}")).muted().text_sm();
+                });
                 ui.spacer();
                 if ui
                     .button("关闭")
@@ -49,9 +47,8 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
                     ui.request_close();
                 }
             });
-        ui.separator();
         ui.scroll().fill().w_fill().children(|ui| {
-            ui.column().w_fill().p(20).gap(16).children(|ui| {
+            ui.column().w_fill().px(20).pt(4).pb(24).gap(18).children(|ui| {
                 hotkeys_section(app, ui);
                 general_section(app, ui);
                 capture_section(app, ui);
@@ -91,6 +88,24 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
     }
 }
 
+fn settings_card(ui: &mut Ui<'_>, children: impl FnOnce(&mut Ui<'_>)) {
+    let t = ui.theme();
+    ui.column()
+        .w_fill()
+        .bg(t.muted.mix(t.background, 0.35))
+        .rounded(14.0)
+        .p(18.0)
+        .gap(14.0)
+        .children(children);
+}
+
+fn section(ui: &mut Ui<'_>, title: &str, children: impl FnOnce(&mut Ui<'_>)) {
+    ui.column().w_fill().gap(8.0).children(|ui| {
+        ui.text(title).font_semibold().text_size(16.0);
+        settings_card(ui, children);
+    });
+}
+
 fn setting_row(ui: &mut Ui<'_>, title: &str, hint: &str, control: impl FnOnce(&mut Ui<'_>)) {
     ui.row()
         .w_fill()
@@ -98,7 +113,7 @@ fn setting_row(ui: &mut Ui<'_>, title: &str, hint: &str, control: impl FnOnce(&m
         .gap(12)
         .children(|ui| {
             ui.column().w_fill().gap(2).children(|ui| {
-                ui.text(title);
+                ui.text(title).font_medium();
                 if !hint.is_empty() {
                     ui.text(hint).muted().text_sm();
                 }
@@ -107,19 +122,23 @@ fn setting_row(ui: &mut Ui<'_>, title: &str, hint: &str, control: impl FnOnce(&m
         });
 }
 
+fn switch_row(ui: &mut Ui<'_>, value: &mut bool, title: &str, hint: &str) {
+    setting_row(ui, title, hint, |ui| {
+        ui.switch(value, "").aria_label(title);
+    });
+}
+
 fn hotkeys_section(app: &mut NonsClip, ui: &mut Ui<'_>) {
     let warning = ui.theme().danger;
-    ui.card().children(|ui| {
-        ui.heading("快捷键");
-        ui.row().w_fill().items_center().gap(12).children(|ui| {
-            ui.column().w_fill().gap(2).children(|ui| {
-                ui.text("呼出 / 隐藏主窗口");
-                ui.text("例如 Alt+C、Ctrl+Shift+V，需包含修饰键")
-                    .muted()
-                    .text_sm();
-            });
-            ui.text_input(&mut app.settings.hotkey).w(180);
-        });
+    section(ui, "快捷键", |ui| {
+        setting_row(
+            ui,
+            "呼出 / 隐藏主窗口",
+            "例如 Alt+C、Ctrl+Shift+V，需包含修饰键",
+            |ui| {
+                ui.text_input(&mut app.settings.hotkey).w(180);
+            },
+        );
         if hotkey::parse(&app.settings.hotkey).is_none() {
             ui.text("格式无效：需要 Ctrl / Alt / Shift / Win 之一 + 按键")
                 .text_color(warning)
@@ -132,15 +151,14 @@ fn hotkeys_section(app: &mut NonsClip, ui: &mut Ui<'_>) {
             .muted()
             .text_sm();
         }
-        ui.row().w_fill().items_center().gap(12).children(|ui| {
-            ui.column().w_fill().gap(2).children(|ui| {
-                ui.text("顺序粘贴");
-                ui.text("队列非空时按此热键逐条粘贴（主窗口 Ctrl+Q 加入队列）")
-                    .muted()
-                    .text_sm();
-            });
-            ui.text_input(&mut app.settings.sequential_hotkey).w(180);
-        });
+        setting_row(
+            ui,
+            "顺序粘贴",
+            "队列非空时按此热键逐条粘贴（主窗口 Ctrl+Q 加入队列）",
+            |ui| {
+                ui.text_input(&mut app.settings.sequential_hotkey).w(180);
+            },
+        );
         if app.settings.sequential_mode
             && hotkey::parse(&app.settings.sequential_hotkey).is_none()
         {
@@ -148,13 +166,17 @@ fn hotkeys_section(app: &mut NonsClip, ui: &mut Ui<'_>) {
                 .text_color(warning)
                 .text_sm();
         }
-        ui.switch(&mut app.settings.sequential_mode, "启用顺序粘贴热键");
+        switch_row(
+            ui,
+            &mut app.settings.sequential_mode,
+            "启用顺序粘贴热键",
+            "",
+        );
     });
 }
 
 fn general_section(app: &mut NonsClip, ui: &mut Ui<'_>) {
-    ui.card().children(|ui| {
-        ui.heading("常规");
+    section(ui, "常规", |ui| {
         setting_row(ui, "历史记录上限", "固定（置顶）的记录不会被清理", |ui| {
             let mut max = app.settings.max_entries as u32;
             if ui.slider(&mut max, 50..=2000).step(50).w(180).changed() {
@@ -165,29 +187,57 @@ fn general_section(app: &mut NonsClip, ui: &mut Ui<'_>) {
                 .text_align(Align::End)
                 .text_sm();
         });
-        ui.switch(&mut app.settings.deduplicate, "去重：重复内容只保留一条并移到最前");
-        ui.switch(&mut app.settings.move_to_top_on_paste, "粘贴后移到最前");
-        ui.switch(&mut app.settings.delete_after_paste, "粘贴后删除（固定项除外）");
-        ui.switch(&mut app.settings.paste_on_select, "选择后直接发送 Ctrl+V 粘贴");
-        ui.switch(&mut app.settings.hide_on_blur, "失去焦点时自动隐藏");
-        ui.switch(&mut app.settings.always_on_top, "主窗口始终置顶");
-        ui.switch(&mut app.settings.edge_docking, "贴边收起（拖到屏幕边缘收起，移上去展开）");
-        ui.switch(&mut app.settings.autostart, "开机自启");
-        ui.switch(&mut app.settings.start_hidden, "启动时隐藏到托盘");
+        switch_row(
+            ui,
+            &mut app.settings.deduplicate,
+            "去重：重复内容只保留一条并移到最前",
+            "",
+        );
+        switch_row(
+            ui,
+            &mut app.settings.move_to_top_on_paste,
+            "粘贴后移到最前",
+            "",
+        );
+        switch_row(
+            ui,
+            &mut app.settings.delete_after_paste,
+            "粘贴后删除（固定项除外）",
+            "",
+        );
+        switch_row(
+            ui,
+            &mut app.settings.paste_on_select,
+            "选择后直接发送 Ctrl+V 粘贴",
+            "",
+        );
+        switch_row(ui, &mut app.settings.hide_on_blur, "失去焦点时自动隐藏", "");
+        switch_row(ui, &mut app.settings.always_on_top, "主窗口始终置顶", "");
+        switch_row(
+            ui,
+            &mut app.settings.edge_docking,
+            "贴边收起（拖到屏幕边缘收起，移上去展开）",
+            "",
+        );
+        switch_row(ui, &mut app.settings.autostart, "开机自启", "");
+        switch_row(ui, &mut app.settings.start_hidden, "启动时隐藏到托盘", "");
     });
 }
 
 fn capture_section(app: &mut NonsClip, ui: &mut Ui<'_>) {
-    ui.card().children(|ui| {
-        ui.heading("采集");
-        ui.switch(&mut app.settings.capture_images, "采集图片");
-        ui.switch(&mut app.settings.capture_files, "采集复制的文件列表");
+    section(ui, "采集", |ui| {
+        switch_row(ui, &mut app.settings.capture_images, "采集图片", "");
+        switch_row(
+            ui,
+            &mut app.settings.capture_files,
+            "采集复制的文件列表",
+            "",
+        );
     });
 }
 
 fn appearance_section(app: &mut NonsClip, ui: &mut Ui<'_>) {
-    ui.card().children(|ui| {
-        ui.heading("外观");
+    section(ui, "外观", |ui| {
         setting_row(ui, "主题", "跟随系统或手动指定", |ui| {
             ui.segmented(&mut app.settings.theme)
                 .small()
@@ -209,8 +259,7 @@ fn update_section(
     install: &mut bool,
 ) {
     let t = ui.theme();
-    ui.card().children(|ui| {
-        ui.heading("更新");
+    section(ui, "更新", |ui| {
         ui.text("地址可以是 GitHub Releases API（JSON），或自建地址（第一行版本号，第二行安装包 URL）")
             .muted()
             .text_sm();
@@ -291,8 +340,7 @@ fn update_section(
 }
 
 fn about_section(ui: &mut Ui<'_>, open_data_dir: &mut bool, quit: &mut bool) {
-    ui.card().children(|ui| {
-        ui.heading("关于");
+    section(ui, "关于", |ui| {
         ui.row().w_fill().gap(8).children(|ui| {
             if ui.button("打开数据目录").small().clicked() {
                 *open_data_dir = true;
