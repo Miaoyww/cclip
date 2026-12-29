@@ -9,8 +9,8 @@ use crate::shell::hotkey;
 use crate::ui::Palette;
 use crate::update::{UpdateStatus, VERSION};
 
-const REPO_URL: &str = "https://github.com/Miaoyww/nonsclip";
-const DEFAULT_UPDATE_URL: &str = "https://api.github.com/repos/Miaoyww/nonsclip/releases/latest";
+const REPO_URL: &str = "https://github.com/NonsPlayer/NonsClip";
+const DEFAULT_UPDATE_URL: &str = "https://api.github.com/repos/NonsPlayer/NonsClip/releases/latest";
 
 pub fn show_overlay(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
     let before = app.settings.clone();
@@ -922,7 +922,7 @@ fn about_page(
             None,
             |ui| {
                 if ui
-                    .button("Miaoyww/nonsclip")
+                    .button("NonsPlayer/NonsClip")
                     .icon(IconName::ExternalLink)
                     .small()
                     .outline()

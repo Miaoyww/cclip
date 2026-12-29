@@ -125,7 +125,7 @@ impl Default for Settings {
             autostart: false,
             start_hidden: true,
             theme: "system".into(),
-            update_url: "https://api.github.com/repos/Miaoyww/nonsclip/releases/latest".into(),
+            update_url: "https://api.github.com/repos/NonsPlayer/NonsClip/releases/latest".into(),
         }
     }
 }
