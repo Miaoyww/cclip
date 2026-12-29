@@ -90,20 +90,20 @@ fn settings_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, back: &mut bo
     ];
 
     ui.column()
-        .w(176.0)
+        .w(132.0)
         .h_fill()
         .bg(p.rail)
-        .px(10.0)
+        .px(8.0)
         .pt(9.0)
-        .pb(10.0)
-        .gap(10.0)
+        .pb(8.0)
+        .gap(8.0)
         .children(|ui| {
             // 顶部返回按钮与标题（与主页面品牌头部一致，可拖拽窗口）
             ui.row()
                 .w_fill()
-                .px(2.0)
-                .pb(4.0)
-                .gap(6.0)
+                .px(0.0)
+                .pb(2.0)
+                .gap(4.0)
                 .items_center()
                 .drag_window()
                 .children(|ui| {
@@ -118,21 +118,21 @@ fn settings_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, back: &mut bo
                     {
                         *back = true;
                     }
-                    ui.column().gap(1.0).children(|ui| {
+                    ui.column().gap(0.0).children(|ui| {
                         ui.text("设置")
-                            .text_size(14.0)
+                            .text_size(13.0)
                             .font_semibold()
                             .text_color(p.text);
                         ui.text(format!("v{VERSION}"))
-                            .text_size(11.0)
+                            .text_size(10.5)
                             .text_color(p.text_muted);
                     });
                 });
 
             // 可滚动导航菜单（与主页面分类导航一致，蓝色选中态）
             ui.text("偏好")
-                .mx(8.0)
-                .text_size(10.5)
+                .mx(6.0)
+                .text_size(10.0)
                 .font_semibold()
                 .text_color(p.text_muted);
             ui.scroll()
@@ -140,7 +140,7 @@ fn settings_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, back: &mut bo
                 .w_fill()
                 .scrollbar(cpui::Scrollbar::Never)
                 .children(|ui| {
-                    ui.column().w_fill().gap(2.0).children(|ui| {
+                    ui.column().w_fill().gap(1.0).children(|ui| {
                         for (tab, label, icon) in items {
                             let active = app.settings_tab == tab;
                             if nav_button(ui, p, icon, label, active).clicked() {
@@ -169,19 +169,19 @@ fn nav_button(
     let hover_bg = if active { p.accent_tint } else { p.surface };
     ui.row()
         .w_fill()
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
+        .h(26.0)
+        .px(7.0)
+        .gap(7.0)
         .items_center()
-        .rounded(7.0)
+        .rounded(6.0)
         .bg(bg)
         .hover(move |s| s.bg(hover_bg))
         .children_with_response(|ui| {
-            ui.icon(icon).size(14.0).text_color(fg);
+            ui.icon(icon).size(13.0).text_color(fg);
             ui.text(label)
                 .w_fill()
                 .truncate()
-                .text_size(12.5)
+                .text_size(12.0)
                 .when(active, |t| t.font_semibold())
                 .when(!active, |t| t.font_medium())
                 .text_color(fg);

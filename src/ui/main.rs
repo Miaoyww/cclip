@@ -211,61 +211,59 @@ fn filter_icon(filter: Filter) -> IconName {
 
 fn left_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
     let tags = app.all_tags();
-    let hotkey_label = format!("{} 唤出", hotkey::display(&app.settings.hotkey));
+    let hotkey_label = hotkey::display(&app.settings.hotkey);
 
     ui.column()
-        .w(176.0)
+        .w(132.0)
         .h_fill()
         .bg(p.rail)
-        .px(10.0)
+        .px(8.0)
         .pt(9.0)
-        .pb(10.0)
-        .gap(10.0)
+        .pb(8.0)
+        .gap(8.0)
         .children(|ui| {
             // 品牌头部（可拖拽窗口）
             ui.row()
                 .w_fill()
-                .px(6.0)
-                .pb(4.0)
-                .gap(9.0)
+                .px(4.0)
+                .pb(2.0)
+                .gap(7.0)
                 .items_center()
                 .drag_window()
                 .children(|ui| {
                     if let Some(logo) = app.app_logo.clone() {
                         ui.image(&logo)
-                            .size(24.0, 24.0)
+                            .size(20.0, 20.0)
                             .alt("NonsClip 图标");
                     }
-                    ui.column().gap(1.0).children(|ui| {
+                    ui.column().gap(0.0).children(|ui| {
                         ui.text("NonsClip")
-                            .text_size(14.0)
+                            .text_size(13.0)
                             .font_semibold()
                             .text_color(p.text);
                         ui.text(&hotkey_label)
-                            .text_size(11.0)
+                            .text_size(10.5)
                             .text_color(p.text_muted);
                     });
                 });
 
             // 分类导航
-            ui.column().w_fill().gap(2.0).children(|ui| {
+            ui.column().w_fill().gap(1.0).children(|ui| {
                 ui.text("分类")
-                    .mx(8.0)
-                    .mb(2.0)
-                    .text_size(10.5)
+                    .mx(6.0)
+                    .mb(1.0)
+                    .text_size(10.0)
                     .font_semibold()
                     .text_color(p.text_muted);
                 for filter in Filter::ALL {
                     let active =
                         app.filter == filter && !app.only_pinned && !app.only_queue;
-                    let count = app.count_by_filter(filter);
                     if rail_nav_item(
                         ui,
                         p,
                         Some(filter_icon(filter)),
                         None,
                         filter.label(),
-                        count,
                         active,
                     )
                     .clicked()
@@ -278,24 +276,15 @@ fn left_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
             });
 
             // 快捷导航
-            ui.column().w_fill().gap(2.0).children(|ui| {
+            ui.column().w_fill().gap(1.0).children(|ui| {
                 ui.text("快捷")
-                    .mx(8.0)
-                    .mb(2.0)
-                    .text_size(10.5)
+                    .mx(6.0)
+                    .mb(1.0)
+                    .text_size(10.0)
                     .font_semibold()
                     .text_color(p.text_muted);
-                let pinned_count = app.pinned_count();
-                if rail_nav_item(
-                    ui,
-                    p,
-                    Some(IconName::Pin),
-                    None,
-                    "已固定",
-                    pinned_count,
-                    app.only_pinned,
-                )
-                .clicked()
+                if rail_nav_item(ui, p, Some(IconName::Pin), None, "已固定", app.only_pinned)
+                    .clicked()
                 {
                     app.only_pinned = !app.only_pinned;
                     app.only_queue = false;
@@ -303,14 +292,12 @@ fn left_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
                         app.filter = Filter::All;
                     }
                 }
-                let queue_count = app.queue.len();
                 if rail_nav_item(
                     ui,
                     p,
                     Some(IconName::ListOrdered),
                     None,
                     "顺序队列",
-                    queue_count,
                     app.only_queue,
                 )
                 .clicked()
@@ -326,8 +313,8 @@ fn left_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
             // 标签列表（纯中性灰圆点，取消花哨彩虹色）
             if !tags.is_empty() {
                 ui.text("标签")
-                    .mx(8.0)
-                    .text_size(10.5)
+                    .mx(6.0)
+                    .text_size(10.0)
                     .font_semibold()
                     .text_color(p.text_muted);
                 ui.scroll()
@@ -335,14 +322,11 @@ fn left_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
                     .w_fill()
                     .scrollbar(cpui::Scrollbar::Never)
                     .children(|ui| {
-                        ui.column().w_fill().gap(2.0).children(|ui| {
+                        ui.column().w_fill().gap(1.0).children(|ui| {
                             for tag in &tags {
                                 let active = app.tag_filter.as_deref() == Some(tag.as_str());
-                                let count = app.tag_count(tag);
                                 let dot = if active { p.accent } else { p.tag_dot };
-                                if rail_nav_item(ui, p, None, Some(dot), tag, count, active)
-                                    .clicked()
-                                {
+                                if rail_nav_item(ui, p, None, Some(dot), tag, active).clicked() {
                                     app.tag_filter = if active { None } else { Some(tag.clone()) };
                                 }
                             }
@@ -360,7 +344,6 @@ fn rail_nav_item(
     icon: Option<IconName>,
     dot: Option<Color>,
     label: &str,
-    count: usize,
     active: bool,
 ) -> cpui::Response {
     let bg = if active {
@@ -369,27 +352,26 @@ fn rail_nav_item(
         Color::hex(0x000000).alpha(0.0)
     };
     let fg = if active { p.accent } else { p.text_secondary };
-    let cnt_fg = if active { p.accent } else { p.text_muted };
     let hover_bg = if active { p.accent_tint } else { p.surface };
 
     ui.row()
         .w_fill()
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
+        .h(26.0)
+        .px(7.0)
+        .gap(7.0)
         .items_center()
-        .rounded(7.0)
+        .rounded(6.0)
         .bg(bg)
         .hover(move |s| s.bg(hover_bg))
         .children_with_response(|ui| {
             if let Some(icon) = icon {
-                ui.icon(icon).size(14.0).text_color(fg);
+                ui.icon(icon).size(13.0).text_color(fg);
             } else if let Some(dot_color) = dot {
                 ui.container(
                     cpui::Style::default()
-                        .w(6.0)
-                        .h(6.0)
-                        .mx(4.0)
+                        .w(5.5)
+                        .h(5.5)
+                        .mx(3.5)
                         .rounded(999.0)
                         .bg(dot_color),
                 )
@@ -398,13 +380,10 @@ fn rail_nav_item(
             ui.text(label)
                 .w_fill()
                 .truncate()
-                .text_size(12.5)
+                .text_size(12.0)
                 .when(active, |t| t.font_semibold())
                 .when(!active, |t| t.font_medium())
                 .text_color(fg);
-            ui.text(format!("{count}"))
-                .text_size(11.0)
-                .text_color(cnt_fg);
         })
         .1
 }
@@ -456,9 +435,6 @@ fn main_pane(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Act
         } else {
             entry_stream(app, ui, p, &visible, selected_id, actions);
         }
-
-        // 底部快捷键提示栏
-        footer_bar(app, ui, p, visible.len());
     });
 }
 
@@ -1166,59 +1142,9 @@ fn attach_context_menu(
     }
 }
 
-fn footer_bar(app: &NonsClip, ui: &mut Ui<'_>, p: &Palette, count: usize) {
-    ui.container(
-        cpui::Style::default()
-            .w_fill()
-            .h(1.0)
-            .bg(p.border_subtle),
-    )
-    .children(|_| {});
-    ui.row()
-        .w_fill()
-        .h(34.0)
-        .px(18.0)
-        .gap(12.0)
-        .items_center()
-        .bg(p.bg)
-        .children(|ui| {
-            hint_key(ui, p, "↑↓", "选择");
-            hint_key(ui, p, "Enter", "粘贴");
-            hint_key(ui, p, "Ctrl+Enter", "仅复制");
-            hint_key(ui, p, "Ctrl+Q", "入队");
-            hint_key(ui, p, "Esc", "关闭");
-            ui.spacer();
-            let summary = if app.queue.is_empty() {
-                format!("共 {count} 条记录")
-            } else {
-                format!("顺序队列 {} 项", app.queue.len())
-            };
-            ui.text(summary).text_size(11.5).text_color(p.text_muted);
-        });
-}
-
-fn hint_key(ui: &mut Ui<'_>, p: &Palette, key: &str, label: &str) {
-    ui.row().gap(5.0).items_center().children(|ui| {
-        ui.container(
-            cpui::Style::row()
-                .h(18.0)
-                .px(5.0)
-                .rounded(4.0)
-                .bg(p.surface)
-                .border(1, p.border)
-                .items_center()
-                .justify_center(),
-        )
-        .children(|ui| {
-            ui.text(key).text_size(10.5).text_color(p.text_muted);
-        });
-        ui.text(label).text_size(11.5).text_color(p.text_muted);
-    });
-}
-
 fn toast_bar(ui: &mut Ui<'_>, p: &Palette, text: &str) {
     let (ww, wh) = ui.window_size();
-    let y = (wh - 76.0).max(16.0);
+    let y = (wh - 46.0).max(16.0);
     ui.overlay(cpui::Place::At(0.0, y))
         .w(ww)
         .items_center()

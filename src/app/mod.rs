@@ -295,25 +295,6 @@ impl NonsClip {
             .collect()
     }
 
-    pub fn count_by_filter(&self, filter: Filter) -> usize {
-        match filter {
-            Filter::All => self.entries.len(),
-            Filter::Text => self.entries.iter().filter(|e| e.kind == ContentKind::Text).count(),
-            Filter::Image => self.entries.iter().filter(|e| e.kind == ContentKind::Image).count(),
-            Filter::Link => self.entries.iter().filter(|e| e.kind == ContentKind::Link).count(),
-            Filter::Video => self.entries.iter().filter(|e| e.kind == ContentKind::Video).count(),
-            Filter::Files => self.entries.iter().filter(|e| e.kind == ContentKind::Files).count(),
-        }
-    }
-
-    pub fn pinned_count(&self) -> usize {
-        self.entries.iter().filter(|e| e.is_pinned).count()
-    }
-
-    pub fn tag_count(&self, tag: &str) -> usize {
-        self.entries.iter().filter(|e| e.tags.iter().any(|t| t == tag)).count()
-    }
-
     pub fn all_tags(&self) -> Vec<String> {
         let mut tags: Vec<String> = Vec::new();
         for entry in &self.entries {
