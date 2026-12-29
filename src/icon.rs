@@ -227,7 +227,7 @@ pub fn render(size: u32) -> (u32, u32, Vec<u8>) {
     let bg = [0xff, 0xff, 0xff]; // 纯白底 #FFFFFF
     let border = [0xdc, 0xde, 0xe8]; // 极细描边 #DCDFE8
     let ink = [0x17, 0x17, 0x17]; // 墨黑 #171717
-    let accent = [0x24, 0x5d, 0xf1]; // Nons 项目主 Accent 蓝 #245DF1
+    let accent = [0x1d, 0x56, 0xf0]; // Nons 蓝 #1D56F0
 
     let mut rgba = vec![0u8; (size * size * 4) as usize];
     for y in 0..size {
@@ -249,30 +249,15 @@ pub fn render(size: u32) -> (u32, u32, Vec<u8>) {
                             [border[0], border[1], border[2], 255]
                         };
 
-                        // 剪贴板圆角粗框
-                        let on_board_outer =
-                            inside_round_rect(px, py, 132.0, 136.0, 380.0, 402.0, 50.0);
-                        let in_board_inner =
-                            inside_round_rect(px, py, 164.0, 168.0, 348.0, 370.0, 18.0);
-                        if on_board_outer && !in_board_inner {
+                        // 01 双叠胶囊：左右炭黑立柱 + 居中两枚 Nons 蓝短横胶囊
+                        if inside_round_rect(px, py, 104.0, 116.0, 170.0, 396.0, 33.0)
+                            || inside_round_rect(px, py, 342.0, 116.0, 408.0, 396.0, 33.0)
+                        {
                             color = [ink[0], ink[1], ink[2], 255];
                         }
-
-                        // 顶部夹头留白缺口
-                        if inside_round_rect(px, py, 190.0, 114.0, 322.0, 176.0, 31.0) {
-                            color = [bg[0], bg[1], bg[2], 255];
-                        }
-
-                        // 顶部 Accent 蓝夹扣胶囊
-                        if inside_round_rect(px, py, 206.0, 122.0, 306.0, 168.0, 23.0) {
-                            color = [accent[0], accent[1], accent[2], 255];
-                        }
-
-                        // 内部两条圆角内容条（上墨黑、下 Accent 蓝）
-                        if inside_round_rect(px, py, 204.0, 224.0, 308.0, 254.0, 15.0) {
-                            color = [ink[0], ink[1], ink[2], 255];
-                        }
-                        if inside_round_rect(px, py, 204.0, 280.0, 276.0, 310.0, 15.0) {
+                        if inside_round_rect(px, py, 192.0, 172.0, 320.0, 234.0, 31.0)
+                            || inside_round_rect(px, py, 192.0, 278.0, 288.0, 340.0, 31.0)
+                        {
                             color = [accent[0], accent[1], accent[2], 255];
                         }
                     }
