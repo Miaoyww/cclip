@@ -63,10 +63,12 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
 
     ui.stack().fill().bg(p.bg).children(|ui| {
         ui.row().fill().children(|ui| {
-            left_rail(app, ui, &p, &mut actions);
-            // 极细右分隔线
-            ui.container(cpui::Style::default().w(1.0).h_fill().bg(p.border))
-                .children(|_| {});
+            if app.sidebar_open {
+                left_rail(app, ui, &p, &mut actions);
+                // 极细右分隔线
+                ui.container(cpui::Style::default().w(1.0).h_fill().bg(p.border))
+                    .children(|_| {});
+            }
             main_pane(app, ui, &p, &mut actions);
         });
 
@@ -501,6 +503,10 @@ fn main_pane(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Act
     ui.column().fill().bg(p.bg).children(|ui| {
         top_bar(app, ui, p, actions);
 
+        if !app.sidebar_open {
+            category_bar(app, ui, p);
+        }
+
         if !pinned_top.is_empty() {
             pinned_shelf(app, ui, p, &pinned_top, selected_id, actions);
         }
@@ -556,8 +562,86 @@ fn main_pane(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Act
     });
 }
 
+fn category_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
+    ui.row()
+        .w_fill()
+        .px(18.0)
+        .pb(10.0)
+        .gap(4.0)
+        .items_center()
+        .children(|ui| {
+            for filter in Filter::ALL {
+                let active = app.filter == filter && !app.only_pinned && !app.only_queue;
+                let bg = if active {
+                    p.accent_tint
+                } else {
+                    Color::hex(0x000000).alpha(0.0)
+                };
+                let fg = if active { p.accent } else { p.text_secondary };
+                let hover_bg = if active { p.accent_tint } else { p.surface };
+                let (_, resp) = ui
+                    .row()
+                    .h(26.0)
+                    .px(10.0)
+                    .items_center()
+                    .rounded(7.0)
+                    .bg(bg)
+                    .hover(move |s| s.bg(hover_bg))
+                    .children_with_response(|ui| {
+                        ui.text(filter.label())
+                            .text_size(12.5)
+                            .when(active, |t| t.font_semibold())
+                            .when(!active, |t| t.font_medium())
+                            .text_color(fg);
+                    });
+                if resp.clicked() {
+                    app.filter = filter;
+                    app.only_pinned = false;
+                    app.only_queue = false;
+                }
+            }
+            ui.spacer();
+            if app.only_pinned
+                && filter_status_chip(ui, p, "已固定").clicked()
+            {
+                app.only_pinned = false;
+            }
+            if app.only_queue
+                && filter_status_chip(ui, p, "顺序队列").clicked()
+            {
+                app.only_queue = false;
+            }
+            if let Some(tag) = app.tag_filter.clone()
+                && filter_status_chip(ui, p, &format!("#{tag}")).clicked()
+            {
+                app.tag_filter = None;
+            }
+        });
+}
+
+fn filter_status_chip(ui: &mut Ui<'_>, p: &Palette, label: &str) -> cpui::Response {
+    let hover_bg = p.accent_tint_strong;
+    ui.row()
+        .h(24.0)
+        .px(8.0)
+        .gap(4.0)
+        .items_center()
+        .rounded(999.0)
+        .bg(p.accent_tint)
+        .hover(move |s| s.bg(hover_bg))
+        .children_with_response(|ui| {
+            ui.text(label)
+                .text_size(11.5)
+                .font_medium()
+                .text_color(p.accent);
+            ui.icon(IconName::Close).size(11.0).text_color(p.accent);
+        })
+        .1
+}
+
 fn top_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actions) {
     let pinned = app.window_pinned;
+    let sidebar_open = app.sidebar_open;
     let focus = std::mem::take(&mut app.focus_search);
     let t = ui.theme();
     ui.row()
@@ -569,6 +653,28 @@ fn top_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actio
         .items_center()
         .drag_window()
         .children(|ui| {
+            if ui
+                .button(if sidebar_open {
+                    "收起面板"
+                } else {
+                    "展开面板"
+                })
+                .icon(if sidebar_open {
+                    IconName::Sidebar
+                } else {
+                    IconName::SidebarCollapsed
+                })
+                .icon_only()
+                .ghost()
+                .tooltip(if sidebar_open {
+                    "收起左侧面板"
+                } else {
+                    "展开左侧面板"
+                })
+                .clicked()
+            {
+                app.sidebar_open = !app.sidebar_open;
+            }
             let search = cpui::Style::row()
                 .w_fill()
                 .h(36.0)
