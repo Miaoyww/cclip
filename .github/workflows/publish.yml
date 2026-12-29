@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CARGO_TERM_COLOR: always
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate tag matches Cargo.toml version
+        run: |
+          $tagVersion = $env:RELEASE_TAG -replace '^v', ''
+          $cargo = Get-Content -LiteralPath Cargo.toml -Raw
+          if ($cargo -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
+            throw 'Unable to find package version in Cargo.toml'
+          }
+          $crateVersion = $Matches[1]
+          if ($tagVersion -ne $crateVersion) {
+            throw "Tag version ($tagVersion) does not match Cargo.toml version ($crateVersion)"
+          }
+          "VERSION=$crateVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Collect release files and checksums
+        run: |
+          $out = '.local/release-files'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $exeName = "nonsclip-$env:VERSION-windows-x64.exe"
+          $zipName = "nonsclip-$env:VERSION-windows-x64.zip"
+          Copy-Item -LiteralPath 'target/release/nonsclip.exe' -Destination (Join-Path $out $exeName) -Force
+          Compress-Archive -Path (Join-Path $out $exeName) -DestinationPath (Join-Path $out $zipName) -Force
+          $lines = foreach ($file in @($exeName, $zipName)) {
+            $hash = (Get-FileHash -LiteralPath (Join-Path $out $file) -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $file"
+          }
+          [IO.File]::WriteAllLines((Join-Path $out 'SHA256SUMS.txt'), $lines)
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nonsclip-windows-x64
+          path: .local/release-files/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: nonsclip-windows-x64
+          path: artifacts/windows
+
+      - name: Verify artifact checksums
+        run: |
+          set -euo pipefail
+          (cd artifacts/windows && sha256sum --check SHA256SUMS.txt)
+
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$REPO" --title "NonsClip $TAG" \
+              --verify-tag --draft --generate-notes
+          fi
+          for file in artifacts/windows/*; do
+            gh release upload "$TAG" "$file" --repo "$REPO" --clobber
+          done
+          gh release edit "$TAG" --repo "$REPO" --draft=false
