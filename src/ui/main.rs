@@ -2,11 +2,11 @@
 
 use cpui::{Color, IconName, Key, Shortcut, Ui};
 
-use crate::app::{DOCK_H, DOCK_W, DockState, Filter, NonsClip};
+use crate::app::{DOCK_H, DOCK_W, DockState, Filter, NonsClip, SIDEBAR_TOTAL_W, SIDEBAR_W};
 use crate::model::{ContentKind, format_time, now_ms};
 use crate::platform;
 use crate::shell::hotkey;
-use crate::ui::{Palette, apply_theme, palette, settings};
+use crate::ui::{Palette, apply_theme, palette};
 
 #[derive(Default)]
 struct Actions {
@@ -49,34 +49,22 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
 
     let focused = ui.window_focused();
     if focused && app.edit.is_none() && !app.menu_open {
-        if app.settings_open {
-            if ui.take_key(Key::Escape) {
-                app.settings_open = false;
-            }
-        } else {
-            keyboard(app, ui, &mut actions);
-        }
+        keyboard(app, ui, &mut actions);
     }
 
     app.menu_open = false;
     let p = palette(ui);
 
     ui.stack().fill().bg(p.bg).children(|ui| {
-        if app.settings_open {
-            if settings::show_page(app, ui, &p) {
-                actions.hide = true;
+        ui.row().fill().children(|ui| {
+            if app.sidebar_open {
+                left_rail(app, ui, &p);
+                // 极细右分隔线
+                ui.container(cpui::Style::default().w(1.0).h_fill().bg(p.border))
+                    .children(|_| {});
             }
-        } else {
-            ui.row().fill().children(|ui| {
-                if app.sidebar_open {
-                    left_rail(app, ui, &p);
-                    // 极细右分隔线
-                    ui.container(cpui::Style::default().w(1.0).h_fill().bg(p.border))
-                        .children(|_| {});
-                }
-                main_pane(app, ui, &p, &mut actions);
-            });
-        }
+            main_pane(app, ui, &p, &mut actions);
+        });
 
         if let Some((text, _)) = app.toast.clone() {
             toast_bar(ui, &p, &text);
@@ -86,12 +74,12 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
     edit_dialog(app, ui);
 
     if hide_after || actions.hide {
-        app.settings_open = false;
         ui.hide_window();
         app.was_focused = false;
     }
     if actions.open_settings {
         app.settings_open = true;
+        ui.open_window(cpui::Window::named("settings"), app.settings_options());
     }
 
     if focused {
@@ -214,7 +202,7 @@ fn left_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
     let hotkey_label = hotkey::display(&app.settings.hotkey);
 
     ui.column()
-        .w(132.0)
+        .w(SIDEBAR_W)
         .h_fill()
         .bg(p.rail)
         .px(8.0)
@@ -515,6 +503,34 @@ fn filter_status_chip(ui: &mut Ui<'_>, p: &Palette, label: &str) -> cpui::Respon
         .1
 }
 
+fn toggle_sidebar(app: &mut NonsClip, ui: &mut Ui<'_>) {
+    let (sw, sh) = ui.window_size();
+    let (wx, _, _, _) = work_area_logical(ui);
+    let pos = ui.window_position();
+    if !app.sidebar_open {
+        app.sidebar_open = true;
+        let expand_left = pos.is_some_and(|(x, _)| x - SIDEBAR_TOTAL_W >= wx);
+        app.sidebar_expanded_left = expand_left;
+        ui.set_window_size(sw + SIDEBAR_TOTAL_W, sh);
+        if let Some((x, y)) = pos
+            && expand_left
+        {
+            ui.set_window_position(x - SIDEBAR_TOTAL_W, y);
+        }
+    } else {
+        app.sidebar_open = false;
+        let next_w = (sw - SIDEBAR_TOTAL_W).max(crate::app::MAIN_W);
+        let delta = sw - next_w;
+        ui.set_window_size(next_w, sh);
+        if let Some((x, y)) = pos
+            && app.sidebar_expanded_left
+        {
+            ui.set_window_position(x + delta, y);
+        }
+        app.sidebar_expanded_left = false;
+    }
+}
+
 fn top_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actions) {
     let pinned = app.window_pinned;
     let sidebar_open = app.sidebar_open;
@@ -550,7 +566,7 @@ fn top_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actio
                 })
                 .clicked()
             {
-                app.sidebar_open = !app.sidebar_open;
+                toggle_sidebar(app, ui);
             }
             let search = cpui::Style::row()
                 .w_fill()
@@ -738,6 +754,9 @@ fn entry_stream(
 ) {
     let scroll_to = app.scroll_to.take();
     let now = now_ms();
+    let sidebar_w = if app.sidebar_open { SIDEBAR_W } else { 0.0 };
+    let card_inner_w = (ui.window_size().0 - sidebar_w - 54.0).max(160.0);
+    let media_max_w = (card_inner_w * 0.48).clamp(100.0, 220.0);
 
     let list = ui
         .list(ids.len())
@@ -912,7 +931,7 @@ fn entry_stream(
                                     Some(bitmap) => {
                                         has_inline_meta = true;
                                         let (w, h) = bitmap.size();
-                                        let (width, height) = fit_preview(w, h, 220.0, 108.0);
+                                        let (width, height) = fit_preview(w, h, media_max_w, 108.0);
                                         let size = format_size(entry.size_bytes);
                                         let spec = if size.is_empty() {
                                             format!("{w} × {h}")
@@ -972,7 +991,7 @@ fn entry_stream(
                                     Some(bitmap) => {
                                         has_inline_meta = true;
                                         let (w, h) = bitmap.size();
-                                        let (width, height) = fit_preview(w, h, 220.0, 108.0);
+                                        let (width, height) = fit_preview(w, h, media_max_w, 108.0);
                                         ui.row()
                                             .w_fill()
                                             .gap(12.0)

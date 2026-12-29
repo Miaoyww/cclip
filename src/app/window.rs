@@ -4,7 +4,7 @@ use cpui::{AppControl, Options, Window};
 
 use crate::platform;
 
-use super::{DOCK_H, DOCK_W, Filter, MAIN_H, MAIN_W, NonsClip};
+use super::{DOCK_H, DOCK_W, Filter, MAIN_H, MAIN_W, NonsClip, SETTINGS_H, SETTINGS_W, SIDEBAR_TOTAL_W};
 
 impl NonsClip {
     fn main_window_position(&self) -> (f32, f32) {
@@ -18,7 +18,13 @@ impl NonsClip {
     }
 
     pub fn main_options(&self, x: f32, y: f32, docked: bool) -> Options {
-        let (width, height) = if docked { (DOCK_W, DOCK_H) } else { (MAIN_W, MAIN_H) };
+        let (width, height) = if docked {
+            (DOCK_W, DOCK_H)
+        } else if self.sidebar_open {
+            (MAIN_W + SIDEBAR_TOTAL_W, MAIN_H)
+        } else {
+            (MAIN_W, MAIN_H)
+        };
         let mut options = Options::new("NonsClip")
             .size(width, height)
             .position(x, y)
@@ -26,6 +32,9 @@ impl NonsClip {
             .always_on_top(self.settings.always_on_top)
             .skip_taskbar(true)
             .resizable(!docked);
+        if !docked {
+            options = options.min_size(MAIN_W, MAIN_H);
+        }
         if let Some(icon) = crate::icon::app_icon_bitmap() {
             options = options.icon(icon);
         }
@@ -62,24 +71,26 @@ impl NonsClip {
         app.open_window(Window::MAIN, self.main_options(x, y, false));
     }
 
-    pub fn show_settings(&mut self, app: &mut AppControl<'_>) {
-        self.settings_open = true;
-        self.show_main_preserve_settings(app);
+    pub fn settings_options(&self) -> Options {
+        let mut options = Options::new("NonsClip 设置")
+            .size(SETTINGS_W, SETTINGS_H)
+            .min_size(SETTINGS_W, SETTINGS_H)
+            .decorations(false)
+            .resizable(true);
+        if let Some(icon) = crate::icon::app_icon_bitmap() {
+            options = options.icon(icon);
+        }
+        options
     }
 
-    pub fn show_main_preserve_settings(&mut self, app: &mut AppControl<'_>) {
-        self.force_foreground = true;
-        self.was_focused = false;
-        if app.windows().contains(&Window::MAIN) {
-            app.show_window(Window::MAIN);
-            app.focus_window(Window::MAIN);
+    pub fn show_settings(&mut self, app: &mut AppControl<'_>) {
+        let settings_window = Window::named("settings");
+        self.settings_open = true;
+        if app.windows().contains(&settings_window) {
+            app.show_window(settings_window);
+            app.focus_window(settings_window);
             return;
         }
-        let foreground = platform::foreground_window();
-        if foreground != 0 {
-            self.prev_foreground = foreground;
-        }
-        let (x, y) = self.main_window_position();
-        app.open_window(Window::MAIN, self.main_options(x, y, false));
+        app.open_window(settings_window, self.settings_options());
     }
 }

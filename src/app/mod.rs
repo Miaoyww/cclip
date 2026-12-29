@@ -27,8 +27,12 @@ use crate::update::Updater;
 
 use crate::app::event::AppEvent;
 
-pub const MAIN_W: f32 = 860.0;
-pub const MAIN_H: f32 = 568.0;
+pub const MAIN_W: f32 = 350.0;
+pub const MAIN_H: f32 = 550.0;
+pub const SIDEBAR_W: f32 = 132.0;
+pub const SIDEBAR_TOTAL_W: f32 = SIDEBAR_W + 1.0;
+pub const SETTINGS_W: f32 = 770.0;
+pub const SETTINGS_H: f32 = 550.0;
 pub const DOCK_W: f32 = 6.0;
 pub const DOCK_H: f32 = 96.0;
 
@@ -136,6 +140,7 @@ pub struct NonsClip {
     pub was_focused: bool,
     pub window_pinned: bool,
     pub sidebar_open: bool,
+    pub sidebar_expanded_left: bool,
     pub menu_open: bool,
     pub dock: Option<DockState>,
     pub expand_dock: bool,
@@ -189,6 +194,7 @@ impl NonsClip {
             was_focused: false,
             window_pinned: false,
             sidebar_open: false,
+            sidebar_expanded_left: false,
             menu_open: false,
             dock: None,
             expand_dock: false,
@@ -422,7 +428,10 @@ impl NonsClip {
 
 impl App for NonsClip {
     fn ui(&mut self, ui: &mut Ui<'_>) {
-        ui::main::show(self, ui);
+        match ui.window() {
+            Window::MAIN => ui::main::show(self, ui),
+            _ => ui::settings::show(self, ui),
+        }
     }
 
     fn close_requested(&mut self, window: Window) -> bool {
@@ -446,7 +455,6 @@ impl App for NonsClip {
                         if self.dock.as_ref().is_some_and(|d| d.collapsed) {
                             self.expand_dock = true;
                         } else {
-                            self.settings_open = false;
                             app.hide_window(Window::MAIN);
                             self.was_focused = false;
                         }
@@ -462,8 +470,8 @@ impl App for NonsClip {
             }
         }
         self.capture();
+        self.settings_open = app.windows().contains(&Window::named("settings"));
         if std::mem::take(&mut self.pending_hide) {
-            self.settings_open = false;
             app.hide_window(Window::MAIN);
             self.was_focused = false;
         }

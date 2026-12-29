@@ -1,21 +1,25 @@
-﻿//! 设置页面：风格与主页面保持一致（左侧窄栏导航 + 右侧顶部搜索栏与淡灰卡片）。
+﻿//! 设置窗口：独立无边框窗口（最小 770×550），视觉风格与主页面保持一致。
 
-use cpui::{Align, Color, IconName, Ui};
+use cpui::{Align, Color, IconName, Key, Ui};
 
 use crate::app::{NonsClip, SettingsTab};
 use crate::model::data_dir;
 use crate::platform;
 use crate::shell::hotkey;
-use crate::ui::Palette;
+use crate::ui::{Palette, apply_theme, palette};
 use crate::update::{UpdateStatus, VERSION};
 
 const REPO_URL: &str = "https://github.com/NonsPlayer/NonsClip";
 const DEFAULT_UPDATE_URL: &str = "https://api.github.com/repos/NonsPlayer/NonsClip/releases/latest";
 
-pub fn show_page(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) -> bool {
+pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
+    apply_theme(&app.settings, ui);
+    if ui.take_key(Key::Escape) {
+        ui.request_close();
+    }
+    let p = palette(ui);
     let before = app.settings.clone();
-    let mut back = false;
-    let mut hide = false;
+    let mut close = false;
     let mut toggle_win_v: Option<bool> = None;
     let mut refresh_explorer = false;
     let mut open_data_dir = false;
@@ -25,14 +29,14 @@ pub fn show_page(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) -> bool {
     let mut install_update = false;
 
     ui.row().fill().bg(p.bg).children(|ui| {
-        settings_rail(app, ui, p, &mut back);
+        settings_rail(app, ui, &p);
         ui.container(cpui::Style::default().w(1.0).h_fill().bg(p.border))
             .children(|_| {});
         settings_content(
             app,
             ui,
-            p,
-            &mut hide,
+            &p,
+            &mut close,
             &mut toggle_win_v,
             &mut refresh_explorer,
             &mut open_data_dir,
@@ -43,9 +47,6 @@ pub fn show_page(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) -> bool {
         );
     });
 
-    if back {
-        app.settings_open = false;
-    }
     if let Some(enable) = toggle_win_v {
         app.apply_win_v_takeover(enable);
     } else if before != app.settings {
@@ -77,10 +78,12 @@ pub fn show_page(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) -> bool {
     if let Some(url) = open_url {
         platform::shell_open(url);
     }
-    hide
+    if close {
+        ui.request_close();
+    }
 }
 
-fn settings_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, back: &mut bool) {
+fn settings_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
     let items: [(SettingsTab, &str, IconName); 5] = [
         (SettingsTab::General, "常规设置", IconName::Gear),
         (SettingsTab::Paste, "粘贴行为", IconName::Clipboard),
@@ -90,41 +93,33 @@ fn settings_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, back: &mut bo
     ];
 
     ui.column()
-        .w(132.0)
+        .w(168.0)
         .h_fill()
         .bg(p.rail)
-        .px(8.0)
-        .pt(9.0)
-        .pb(8.0)
-        .gap(8.0)
+        .px(10.0)
+        .pt(11.0)
+        .pb(10.0)
+        .gap(10.0)
         .children(|ui| {
-            // 顶部返回按钮与标题（与主页面品牌头部一致，可拖拽窗口）
+            // 顶部品牌与标题（可拖拽窗口）
             ui.row()
                 .w_fill()
-                .px(0.0)
-                .pb(2.0)
-                .gap(4.0)
+                .px(6.0)
+                .pb(4.0)
+                .gap(8.0)
                 .items_center()
                 .drag_window()
                 .children(|ui| {
-                    if ui
-                        .button("返回")
-                        .icon(IconName::ArrowLeft)
-                        .icon_only()
-                        .ghost()
-                        .small()
-                        .tooltip("返回 (Esc)")
-                        .clicked()
-                    {
-                        *back = true;
+                    if let Some(logo) = app.app_logo.clone() {
+                        ui.image(&logo).size(22.0, 22.0).alt("NonsClip 图标");
                     }
-                    ui.column().gap(0.0).children(|ui| {
+                    ui.column().gap(1.0).children(|ui| {
                         ui.text("设置")
-                            .text_size(13.0)
+                            .text_size(14.0)
                             .font_semibold()
                             .text_color(p.text);
                         ui.text(format!("v{VERSION}"))
-                            .text_size(10.5)
+                            .text_size(11.0)
                             .text_color(p.text_muted);
                     });
                 });
@@ -239,7 +234,7 @@ fn settings_content(
                     .icon_only()
                     .small()
                     .ghost()
-                    .tooltip("隐藏窗口")
+                    .tooltip("关闭设置 (Esc)")
                     .clicked()
                 {
                     *hide = true;
@@ -263,9 +258,9 @@ fn settings_content(
                 let query = app.settings_search.trim().to_lowercase();
                 ui.column()
                     .w_fill()
-                    .px(20.0)
-                    .pt(12.0)
-                    .pb(24.0)
+                    .px(24.0)
+                    .pt(14.0)
+                    .pb(28.0)
                     .gap(16.0)
                     .children(|ui| {
                         if !query.is_empty() {
