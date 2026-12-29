@@ -64,7 +64,7 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
     ui.stack().fill().bg(p.bg).children(|ui| {
         ui.row().fill().children(|ui| {
             if app.sidebar_open {
-                left_rail(app, ui, &p, &mut actions);
+                left_rail(app, ui, &p);
                 // 极细右分隔线
                 ui.container(cpui::Style::default().w(1.0).h_fill().bg(p.border))
                     .children(|_| {});
@@ -217,7 +217,7 @@ fn kind_icon(kind: ContentKind) -> IconName {
     }
 }
 
-fn left_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actions) {
+fn left_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
     let tags = app.all_tags();
     let hotkey_label = format!("{} 唤出", hotkey::display(&app.settings.hotkey));
 
@@ -359,18 +359,6 @@ fn left_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Act
             } else {
                 ui.spacer();
             }
-
-            // 底部设置入口
-            ui.container(
-                cpui::Style::default()
-                    .w_fill()
-                    .h(1.0)
-                    .bg(p.border_subtle),
-            )
-            .children(|_| {});
-            if rail_nav_item_simple(ui, p, IconName::Gear, "设置", app.settings_open).clicked() {
-                actions.open_settings = true;
-            }
         });
 }
 
@@ -425,40 +413,6 @@ fn rail_nav_item(
             ui.text(format!("{count}"))
                 .text_size(11.0)
                 .text_color(cnt_fg);
-        })
-        .1
-}
-
-fn rail_nav_item_simple(
-    ui: &mut Ui<'_>,
-    p: &Palette,
-    icon: IconName,
-    label: &str,
-    active: bool,
-) -> cpui::Response {
-    let fg = if active { p.accent } else { p.text_secondary };
-    let hover_bg = if active { p.accent_tint } else { p.surface };
-    let bg = if active {
-        p.accent_tint
-    } else {
-        Color::hex(0x000000).alpha(0.0)
-    };
-
-    ui.row()
-        .w_fill()
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
-        .items_center()
-        .rounded(7.0)
-        .bg(bg)
-        .hover(move |s| s.bg(hover_bg))
-        .children_with_response(|ui| {
-            ui.icon(icon).size(14.0).text_color(fg);
-            ui.text(label)
-                .text_size(12.5)
-                .font_medium()
-                .text_color(fg);
         })
         .1
 }
@@ -713,6 +667,16 @@ fn top_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actio
                 .clicked()
             {
                 app.window_pinned = !app.window_pinned;
+            }
+            if ui
+                .button("设置")
+                .icon(IconName::Gear)
+                .icon_only()
+                .ghost()
+                .tooltip("设置 (Ctrl+O)")
+                .clicked()
+            {
+                actions.open_settings = true;
             }
             if ui
                 .button("关闭")
