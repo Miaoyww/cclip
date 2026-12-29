@@ -1,4 +1,4 @@
-﻿//! 主窗口内嵌设置面板：对齐 Nons 播放器独立圆角卡片、左侧可滚动导航与关于页面。
+﻿//! 设置页面：风格与主页面保持一致（左侧窄栏导航 + 右侧顶部搜索栏与淡灰卡片）。
 
 use cpui::{Align, Color, IconName, Ui};
 
@@ -12,64 +12,38 @@ use crate::update::{UpdateStatus, VERSION};
 const REPO_URL: &str = "https://github.com/NonsPlayer/NonsClip";
 const DEFAULT_UPDATE_URL: &str = "https://api.github.com/repos/NonsPlayer/NonsClip/releases/latest";
 
-pub fn show_overlay(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
+pub fn show_page(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) -> bool {
     let before = app.settings.clone();
-    let mut close = false;
+    let mut back = false;
+    let mut hide = false;
     let mut toggle_win_v: Option<bool> = None;
     let mut refresh_explorer = false;
     let mut open_data_dir = false;
     let mut open_url: Option<&'static str> = None;
-    let mut quit_app = false;
     let mut check_update = false;
     let mut download_update = false;
     let mut install_update = false;
 
-    let mut clicked_inside = false;
-    let (_, scrim_resp) = ui
-        .container(
-            cpui::Style::row()
-                .fill()
-                .bg(p.scrim)
-                .items_center()
-                .justify_center()
-                .p(22.0),
-        )
-        .children_with_response(|ui| {
-            let (_, dialog_resp) = ui
-                .row()
-                .fill()
-                .rounded(12.0)
-                .bg(p.bg)
-                .border(1, p.border)
-                .overflow_hidden()
-                .shadow(28, 8, Color::hex(0x000000).alpha(0.24))
-                .children_with_response(|ui| {
-                    settings_rail(app, ui, p, &mut quit_app);
-                    ui.container(cpui::Style::default().w(1.0).h_fill().bg(p.border))
-                        .children(|_| {});
-                    settings_content(
-                        app,
-                        ui,
-                        p,
-                        &mut close,
-                        &mut toggle_win_v,
-                        &mut refresh_explorer,
-                        &mut open_data_dir,
-                        &mut open_url,
-                        &mut check_update,
-                        &mut download_update,
-                        &mut install_update,
-                    );
-                });
-            if dialog_resp.clicked() || dialog_resp.hovered() {
-                clicked_inside = true;
-            }
-        });
-    if scrim_resp.clicked() && !clicked_inside {
-        close = true;
-    }
+    ui.row().fill().bg(p.bg).children(|ui| {
+        settings_rail(app, ui, p, &mut back);
+        ui.container(cpui::Style::default().w(1.0).h_fill().bg(p.border))
+            .children(|_| {});
+        settings_content(
+            app,
+            ui,
+            p,
+            &mut hide,
+            &mut toggle_win_v,
+            &mut refresh_explorer,
+            &mut open_data_dir,
+            &mut open_url,
+            &mut check_update,
+            &mut download_update,
+            &mut install_update,
+        );
+    });
 
-    if close {
+    if back {
         app.settings_open = false;
     }
     if let Some(enable) = toggle_win_v {
@@ -103,12 +77,10 @@ pub fn show_overlay(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
     if let Some(url) = open_url {
         platform::shell_open(url);
     }
-    if quit_app {
-        app.quit = true;
-    }
+    hide
 }
 
-fn settings_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, quit_app: &mut bool) {
+fn settings_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, back: &mut bool) {
     let items: [(SettingsTab, &str, IconName); 5] = [
         (SettingsTab::General, "常规设置", IconName::Gear),
         (SettingsTab::Paste, "粘贴行为", IconName::Clipboard),
@@ -118,99 +90,66 @@ fn settings_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, quit_app: &mu
     ];
 
     ui.column()
-        .w(204.0)
+        .w(176.0)
         .h_fill()
         .bg(p.rail)
+        .px(10.0)
+        .pt(9.0)
+        .pb(10.0)
+        .gap(10.0)
         .children(|ui| {
-            // 顶部标题与搜索
-            ui.column()
+            // 顶部返回按钮与标题（与主页面品牌头部一致，可拖拽窗口）
+            ui.row()
                 .w_fill()
-                .px(16.0)
-                .pt(18.0)
-                .pb(12.0)
-                .gap(4.0)
+                .px(2.0)
+                .pb(4.0)
+                .gap(6.0)
+                .items_center()
+                .drag_window()
                 .children(|ui| {
-                    ui.row().gap(8.0).items_end().children(|ui| {
+                    if ui
+                        .button("返回")
+                        .icon(IconName::ArrowLeft)
+                        .icon_only()
+                        .ghost()
+                        .small()
+                        .tooltip("返回 (Esc)")
+                        .clicked()
+                    {
+                        *back = true;
+                    }
+                    ui.column().gap(1.0).children(|ui| {
                         ui.text("设置")
-                            .text_size(22.0)
-                            .font_bold()
+                            .text_size(14.0)
+                            .font_semibold()
                             .text_color(p.text);
                         ui.text(format!("v{VERSION}"))
-                            .mb(2.0)
-                            .text_size(11.5)
+                            .text_size(11.0)
                             .text_color(p.text_muted);
-                    });
-                    ui.text("个性化与系统集成")
-                        .text_size(12.0)
-                        .text_color(p.text_muted);
-                    ui.container(
-                        cpui::Style::row()
-                            .w_fill()
-                            .h(32.0)
-                            .mt(8.0)
-                            .px(9.0)
-                            .gap(6.0)
-                            .items_center()
-                            .rounded(8.0)
-                            .bg(p.bg)
-                            .border(1, p.border),
-                    )
-                    .children(|ui| {
-                        ui.text_input(&mut app.settings_search)
-                            .unframed()
-                            .w_fill()
-                            .icon(IconName::Search)
-                            .placeholder("搜索设置")
-                            .clearable();
                     });
                 });
 
-            ui.container(
-                cpui::Style::default()
-                    .w_fill()
-                    .h(1.0)
-                    .mx(12.0)
-                    .bg(p.border),
-            )
-            .children(|_| {});
-
-            // 可滚动导航菜单（包含「关于」）
+            // 可滚动导航菜单（与主页面分类导航一致，蓝色选中态）
+            ui.text("偏好")
+                .mx(8.0)
+                .text_size(10.5)
+                .font_semibold()
+                .text_color(p.text_muted);
             ui.scroll()
                 .fill()
                 .w_fill()
                 .scrollbar(cpui::Scrollbar::Never)
                 .children(|ui| {
-                    ui.column()
-                        .w_fill()
-                        .px(10.0)
-                        .py(10.0)
-                        .gap(3.0)
-                        .children(|ui| {
-                            for (tab, label, icon) in items {
-                                let active = app.settings_tab == tab;
-                                if nav_button(ui, p, icon, label, active).clicked() {
-                                    app.settings_tab = tab;
-                                    app.settings_search.clear();
-                                }
+                    ui.column().w_fill().gap(2.0).children(|ui| {
+                        for (tab, label, icon) in items {
+                            let active = app.settings_tab == tab;
+                            if nav_button(ui, p, icon, label, active).clicked() {
+                                app.settings_tab = tab;
+                                app.settings_search.clear();
                             }
-                        });
+                        }
+                    });
                 });
-
-            ui.container(
-                cpui::Style::default()
-                    .w_fill()
-                    .h(1.0)
-                    .mx(12.0)
-                    .bg(p.border),
-            )
-            .children(|_| {});
-
-            // 底部退出操作
-            ui.row().w_fill().p(10.0).children(|ui| {
-                if quit_button(ui, p).clicked() {
-                    *quit_app = true;
-                }
-            });
         });
 }
 
@@ -222,52 +161,30 @@ fn nav_button(
     active: bool,
 ) -> cpui::Response {
     let bg = if active {
-        p.active_nav
+        p.accent_tint
     } else {
         Color::hex(0x000000).alpha(0.0)
     };
-    let fg = if active { p.text } else { p.text_secondary };
-    let hover_bg = if active { p.active_nav } else { p.surface };
+    let fg = if active { p.accent } else { p.text_secondary };
+    let hover_bg = if active { p.accent_tint } else { p.surface };
     ui.row()
         .w_fill()
-        .h(34.0)
-        .px(10.0)
-        .gap(10.0)
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
         .items_center()
-        .rounded(8.0)
+        .rounded(7.0)
         .bg(bg)
         .hover(move |s| s.bg(hover_bg))
         .children_with_response(|ui| {
-            ui.icon(icon).size(15.0).text_color(fg);
+            ui.icon(icon).size(14.0).text_color(fg);
             ui.text(label)
-                .text_size(13.0)
+                .w_fill()
+                .truncate()
+                .text_size(12.5)
                 .when(active, |t| t.font_semibold())
                 .when(!active, |t| t.font_medium())
                 .text_color(fg);
-        })
-        .1
-}
-
-fn quit_button(ui: &mut Ui<'_>, p: &Palette) -> cpui::Response {
-    let hover_bg = p.danger.alpha(0.12);
-    ui.row()
-        .w_fill()
-        .h(32.0)
-        .gap(6.0)
-        .items_center()
-        .justify_center()
-        .rounded(8.0)
-        .bg(p.bg)
-        .border(1, p.border)
-        .hover(move |s| s.bg(hover_bg))
-        .children_with_response(|ui| {
-            ui.icon(IconName::Power)
-                .size(13.0)
-                .text_color(p.text_secondary);
-            ui.text("退出")
-                .text_size(12.5)
-                .font_medium()
-                .text_color(p.text_secondary);
         })
         .1
 }
@@ -277,7 +194,7 @@ fn settings_content(
     app: &mut NonsClip,
     ui: &mut Ui<'_>,
     p: &Palette,
-    close: &mut bool,
+    hide: &mut bool,
     toggle_win_v: &mut Option<bool>,
     refresh_explorer: &mut bool,
     open_data_dir: &mut bool,
@@ -286,26 +203,57 @@ fn settings_content(
     download_update: &mut bool,
     install_update: &mut bool,
 ) {
+    let t = ui.theme();
     ui.column().fill().bg(p.bg).children(|ui| {
+        // 顶部栏与主页面搜索栏一致
         ui.row()
             .w_fill()
-            .px(24.0)
-            .pt(14.0)
+            .px(14.0)
+            .pt(7.0)
+            .pb(6.0)
+            .gap(6.0)
             .items_center()
+            .drag_window()
             .children(|ui| {
-                ui.spacer();
+                let search = cpui::Style::row()
+                    .w_fill()
+                    .h(30.0)
+                    .px(9.0)
+                    .gap(6.0)
+                    .items_center()
+                    .bg(p.surface)
+                    .rounded(8.0);
+                ui.container(search)
+                    .focus_within(|s| s.ring(2.0, t.ring))
+                    .children(|ui| {
+                        ui.text_input(&mut app.settings_search)
+                            .unframed()
+                            .w_fill()
+                            .icon(IconName::Search)
+                            .placeholder("搜索设置")
+                            .clearable();
+                    });
                 if ui
                     .button("关闭")
                     .icon(IconName::Close)
                     .icon_only()
-                    .ghost()
                     .small()
-                    .tooltip("关闭设置 (Esc)")
+                    .ghost()
+                    .tooltip("隐藏窗口")
                     .clicked()
                 {
-                    *close = true;
+                    *hide = true;
                 }
             });
+
+        ui.container(
+            cpui::Style::default()
+                .w_fill()
+                .h(1.0)
+                .mx(14.0)
+                .bg(p.border_subtle),
+        )
+        .children(|_| {});
 
         ui.scroll()
             .fill()
@@ -315,10 +263,10 @@ fn settings_content(
                 let query = app.settings_search.trim().to_lowercase();
                 ui.column()
                     .w_fill()
-                    .px(32.0)
-                    .pt(2.0)
-                    .pb(32.0)
-                    .gap(22.0)
+                    .px(20.0)
+                    .pt(12.0)
+                    .pb(24.0)
+                    .gap(16.0)
                     .children(|ui| {
                         if !query.is_empty() {
                             general_page(app, ui, p, &query);
@@ -351,20 +299,21 @@ fn settings_content(
 }
 
 fn page_header(ui: &mut Ui<'_>, p: &Palette, title: &str, desc: &str) {
-    ui.column().w_fill().gap(4.0).children(|ui| {
+    ui.column().w_fill().gap(2.0).children(|ui| {
         ui.text(title)
-            .text_size(20.0)
-            .font_bold()
+            .text_size(15.0)
+            .font_semibold()
             .text_color(p.text);
-        ui.text(desc).text_size(13.0).text_color(p.text_muted);
+        ui.text(desc).text_size(12.0).text_color(p.text_muted);
     });
 }
 
 fn section_heading(ui: &mut Ui<'_>, p: &Palette, title: &str) {
     ui.text(title)
-        .text_size(14.5)
+        .mx(2.0)
+        .text_size(11.5)
         .font_semibold()
-        .text_color(p.text);
+        .text_color(p.text_muted);
 }
 
 fn setting_card(
@@ -377,18 +326,19 @@ fn setting_card(
 ) {
     ui.row()
         .w_fill()
-        .px(18.0)
-        .py(14.0)
-        .gap(16.0)
+        .px(14.0)
+        .py(11.0)
+        .gap(14.0)
         .items_center()
         .rounded(10.0)
         .bg(p.card)
+        .border(1, p.border_subtle)
         .children(|ui| {
-            ui.column().w_fill().gap(3.0).children(|ui| {
+            ui.column().w_fill().gap(2.0).children(|ui| {
                 ui.row().gap(8.0).items_center().children(|ui| {
                     ui.text(title)
-                        .text_size(13.5)
-                        .font_semibold()
+                        .text_size(13.0)
+                        .font_medium()
                         .text_color(p.text);
                     if let Some((text, active)) = badge {
                         ui.container(
@@ -408,7 +358,7 @@ fn setting_card(
                     }
                 });
                 if !hint.is_empty() {
-                    ui.text(hint).text_size(12.0).text_color(p.text_muted);
+                    ui.text(hint).text_size(11.5).text_color(p.text_muted);
                 }
             });
             control(ui);
@@ -417,7 +367,8 @@ fn setting_card(
 
 fn mono_switch(ui: &mut Ui<'_>, p: &Palette, value: &mut bool) -> bool {
     let on = *value;
-    let bg = if on { p.switch_on } else { p.switch_off };
+    let bg = if on { p.accent } else { p.switch_off };
+    let thumb = if on { p.accent_fg } else { p.switch_thumb };
     let (_, resp) = ui
         .container(
             cpui::Style::row()
@@ -435,7 +386,7 @@ fn mono_switch(ui: &mut Ui<'_>, p: &Palette, value: &mut bool) -> bool {
                     .w(14.0)
                     .h(14.0)
                     .rounded(999.0)
-                    .bg(p.switch_thumb),
+                    .bg(thumb),
             )
             .children(|_| {});
         });
@@ -785,17 +736,18 @@ fn update_status_card(
     let status = app.update_status();
     ui.column()
         .w_fill()
-        .px(18.0)
-        .py(14.0)
-        .gap(10.0)
+        .px(14.0)
+        .py(11.0)
+        .gap(8.0)
         .rounded(10.0)
         .bg(p.card)
+        .border(1, p.border_subtle)
         .children(|ui| {
             ui.row().w_fill().items_center().gap(12.0).children(|ui| {
-                ui.column().w_fill().gap(3.0).children(|ui| {
+                ui.column().w_fill().gap(2.0).children(|ui| {
                     ui.text("软件更新")
-                        .text_size(13.5)
-                        .font_semibold()
+                        .text_size(13.0)
+                        .font_medium()
                         .text_color(p.text);
                     let subtitle = match &status {
                         UpdateStatus::Idle => format!("当前版本 v{VERSION}"),
@@ -886,24 +838,24 @@ fn about_page(
     ui.column()
         .w_fill()
         .items_center()
-        .py(16.0)
-        .gap(12.0)
+        .py(12.0)
+        .gap(10.0)
         .children(|ui| {
             if let Some(logo) = app.app_logo.clone() {
                 ui.container(
                     cpui::Style::default()
-                        .size(88.0, 88.0)
-                        .rounded(20.0)
+                        .size(72.0, 72.0)
+                        .rounded(16.0)
                         .border(1, p.border_subtle)
                         .overflow_hidden(),
                 )
                 .children(|ui| {
-                    ui.image(&logo).size(88.0, 88.0).alt("NonsClip 图标");
+                    ui.image(&logo).size(72.0, 72.0).alt("NonsClip 图标");
                 });
             }
             ui.text("NonsClip")
-                .text_size(26.0)
-                .font_bold()
+                .text_size(20.0)
+                .font_semibold()
                 .text_color(p.text);
         });
 
@@ -946,11 +898,8 @@ fn about_page(
         );
     });
 
-    ui.column().w_fill().gap(10.0).children(|ui| {
-        ui.text("特别鸣谢")
-            .text_size(17.0)
-            .font_bold()
-            .text_color(p.text);
+    ui.column().w_fill().gap(8.0).children(|ui| {
+        section_heading(ui, p, "特别鸣谢");
         setting_card(ui, p, "CPUI", "致谢与敬意。", None, |ui| {
             if ui
                 .button("cpui.io")

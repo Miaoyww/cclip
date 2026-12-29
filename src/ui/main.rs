@@ -3,7 +3,7 @@
 use cpui::{Color, IconName, Key, Shortcut, Ui};
 
 use crate::app::{DOCK_H, DOCK_W, DockState, Filter, NonsClip};
-use crate::model::{ContentKind, Entry, format_time, now_ms};
+use crate::model::{ContentKind, format_time, now_ms};
 use crate::platform;
 use crate::shell::hotkey;
 use crate::ui::{Palette, apply_theme, palette, settings};
@@ -62,18 +62,20 @@ pub fn show(app: &mut NonsClip, ui: &mut Ui<'_>) {
     let p = palette(ui);
 
     ui.stack().fill().bg(p.bg).children(|ui| {
-        ui.row().fill().children(|ui| {
-            if app.sidebar_open {
-                left_rail(app, ui, &p);
-                // 极细右分隔线
-                ui.container(cpui::Style::default().w(1.0).h_fill().bg(p.border))
-                    .children(|_| {});
-            }
-            main_pane(app, ui, &p, &mut actions);
-        });
-
         if app.settings_open {
-            settings::show_overlay(app, ui, &p);
+            if settings::show_page(app, ui, &p) {
+                actions.hide = true;
+            }
+        } else {
+            ui.row().fill().children(|ui| {
+                if app.sidebar_open {
+                    left_rail(app, ui, &p);
+                    // 极细右分隔线
+                    ui.container(cpui::Style::default().w(1.0).h_fill().bg(p.border))
+                        .children(|_| {});
+                }
+                main_pane(app, ui, &p, &mut actions);
+            });
         }
 
         if let Some((text, _)) = app.toast.clone() {
@@ -207,16 +209,6 @@ fn filter_icon(filter: Filter) -> IconName {
     }
 }
 
-fn kind_icon(kind: ContentKind) -> IconName {
-    match kind {
-        ContentKind::Text => IconName::AlignLeft,
-        ContentKind::Image => IconName::Image,
-        ContentKind::Link => IconName::Link,
-        ContentKind::Video => IconName::Video,
-        ContentKind::Files => IconName::File,
-    }
-}
-
 fn left_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
     let tags = app.all_tags();
     let hotkey_label = format!("{} 唤出", hotkey::display(&app.settings.hotkey));
@@ -226,7 +218,7 @@ fn left_rail(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
         .h_fill()
         .bg(p.rail)
         .px(10.0)
-        .pt(13.0)
+        .pt(9.0)
         .pb(10.0)
         .gap(10.0)
         .children(|ui| {
@@ -427,33 +419,6 @@ fn main_pane(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Act
         app.selected_id = selected_id;
     }
 
-    let show_pinned_shelf = app.filter == Filter::All
-        && !app.only_pinned
-        && !app.only_queue
-        && app.tag_filter.is_none()
-        && app.query.trim().is_empty();
-
-    let pinned_top: Vec<i64> = if show_pinned_shelf {
-        visible
-            .iter()
-            .copied()
-            .filter(|id| app.entry(*id).is_some_and(|e| e.is_pinned))
-            .take(2)
-            .collect()
-    } else {
-        Vec::new()
-    };
-
-    let list_ids: Vec<i64> = if pinned_top.is_empty() {
-        visible.clone()
-    } else {
-        visible
-            .iter()
-            .copied()
-            .filter(|id| !pinned_top.contains(id))
-            .collect()
-    };
-
     ui.column().fill().bg(p.bg).children(|ui| {
         top_bar(app, ui, p, actions);
 
@@ -461,35 +426,16 @@ fn main_pane(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Act
             category_bar(app, ui, p);
         }
 
-        if !pinned_top.is_empty() {
-            pinned_shelf(app, ui, p, &pinned_top, selected_id, actions);
-        }
-
-        // 列表表头
-        ui.row()
-            .w_fill()
-            .px(28.0)
-            .pt(if pinned_top.is_empty() { 4.0 } else { 12.0 })
-            .pb(6.0)
-            .gap(10.0)
-            .items_center()
-            .children(|ui| {
-                ui.text("内容").w_fill().text_size(11.0).text_color(p.text_muted);
-                ui.text("来源").w(138.0).text_size(11.0).text_color(p.text_muted);
-                ui.row().w(68.0).justify_end().children(|ui| {
-                    ui.text("时间").text_size(11.0).text_color(p.text_muted);
-                });
-            });
         ui.container(
             cpui::Style::default()
                 .w_fill()
                 .h(1.0)
-                .mx(18.0)
+                .mx(14.0)
                 .bg(p.border_subtle),
         )
         .children(|_| {});
 
-        // 历史列表
+        // 富内容单列流
         if visible.is_empty() {
             ui.column()
                 .fill()
@@ -508,7 +454,7 @@ fn main_pane(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Act
                         .text_color(p.text_muted);
                 });
         } else {
-            entry_table(app, ui, p, &list_ids, selected_id, actions);
+            entry_stream(app, ui, p, &visible, selected_id, actions);
         }
 
         // 底部快捷键提示栏
@@ -519,9 +465,9 @@ fn main_pane(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Act
 fn category_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
     ui.row()
         .w_fill()
-        .px(18.0)
-        .pb(10.0)
-        .gap(4.0)
+        .px(14.0)
+        .pb(6.0)
+        .gap(3.0)
         .items_center()
         .children(|ui| {
             for filter in Filter::ALL {
@@ -535,15 +481,15 @@ fn category_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette) {
                 let hover_bg = if active { p.accent_tint } else { p.surface };
                 let (_, resp) = ui
                     .row()
-                    .h(26.0)
-                    .px(10.0)
+                    .h(24.0)
+                    .px(9.0)
                     .items_center()
-                    .rounded(7.0)
+                    .rounded(6.0)
                     .bg(bg)
                     .hover(move |s| s.bg(hover_bg))
                     .children_with_response(|ui| {
                         ui.text(filter.label())
-                            .text_size(12.5)
+                            .text_size(12.0)
                             .when(active, |t| t.font_semibold())
                             .when(!active, |t| t.font_medium())
                             .text_color(fg);
@@ -600,10 +546,10 @@ fn top_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actio
     let t = ui.theme();
     ui.row()
         .w_fill()
-        .px(18.0)
-        .pt(12.0)
-        .pb(10.0)
-        .gap(10.0)
+        .px(14.0)
+        .pt(7.0)
+        .pb(6.0)
+        .gap(6.0)
         .items_center()
         .drag_window()
         .children(|ui| {
@@ -619,6 +565,7 @@ fn top_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actio
                     IconName::SidebarCollapsed
                 })
                 .icon_only()
+                .small()
                 .ghost()
                 .tooltip(if sidebar_open {
                     "收起左侧面板"
@@ -631,12 +578,12 @@ fn top_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actio
             }
             let search = cpui::Style::row()
                 .w_fill()
-                .h(36.0)
-                .px(11.0)
-                .gap(8.0)
+                .h(30.0)
+                .px(9.0)
+                .gap(6.0)
                 .items_center()
                 .bg(p.surface)
-                .rounded(10.0);
+                .rounded(8.0);
             ui.container(search)
                 .focus_within(|s| s.ring(2.0, t.ring))
                 .children(|ui| {
@@ -657,6 +604,7 @@ fn top_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actio
                 .button("固定窗口")
                 .icon(IconName::Pin)
                 .icon_only()
+                .small()
                 .when(pinned, |b| b.link())
                 .when(!pinned, |b| b.ghost())
                 .tooltip(if pinned {
@@ -672,6 +620,7 @@ fn top_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actio
                 .button("设置")
                 .icon(IconName::Gear)
                 .icon_only()
+                .small()
                 .ghost()
                 .tooltip("设置 (Ctrl+O)")
                 .clicked()
@@ -682,6 +631,7 @@ fn top_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actio
                 .button("关闭")
                 .icon(IconName::Close)
                 .icon_only()
+                .small()
                 .ghost()
                 .tooltip("隐藏窗口 (Esc)")
                 .clicked()
@@ -691,147 +641,118 @@ fn top_bar(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, actions: &mut Actio
         });
 }
 
-fn entry_title(entry: &Entry) -> String {
-    match entry.kind {
-        ContentKind::Files => {
-            let paths: Vec<String> = serde_json::from_str(&entry.content).unwrap_or_default();
-            if let Some(first) = paths.first() {
-                let name = std::path::Path::new(first)
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or(first);
-                if paths.len() > 1 {
-                    format!("{name} 等 {} 个文件", paths.len())
-                } else {
-                    name.to_string()
-                }
+fn source_badge(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, source_app: &str) {
+    ui.row().gap(6.0).items_center().children(|ui| {
+        if !source_app.is_empty() {
+            if let Some(icon) = app.app_icon_for(source_app).cloned() {
+                ui.image(&icon)
+                    .size(16.0, 16.0)
+                    .alt(format!("{source_app} 图标"));
             } else {
-                entry.preview.clone()
+                ui.container(
+                    cpui::Style::row()
+                        .w(16.0)
+                        .h(16.0)
+                        .rounded(4.0)
+                        .bg(p.surface)
+                        .items_center()
+                        .justify_center(),
+                )
+                .children(|ui| {
+                    ui.icon(IconName::Clipboard)
+                        .size(10.0)
+                        .text_color(p.text_muted);
+                });
             }
-        }
-        ContentKind::Image | ContentKind::Video => entry.preview.clone(),
-        ContentKind::Link => entry.content.clone(),
-        ContentKind::Text => entry
-            .content
-            .lines()
-            .map(str::trim)
-            .find(|line| !line.is_empty())
-            .unwrap_or(&entry.preview)
-            .to_string(),
-    }
-}
-
-fn source_badge(app: &mut NonsClip, ui: &mut Ui<'_>, p: &Palette, source_app: &str, width: f32) {
-    ui.row()
-        .w(width)
-        .gap(6.0)
-        .items_center()
-        .children(|ui| {
-            if !source_app.is_empty() {
-                if let Some(icon) = app.app_icon_for(source_app).cloned() {
-                    ui.image(&icon)
-                        .size(16.0, 16.0)
-                        .alt(format!("{source_app} 图标"));
-                } else {
-                    ui.container(
-                        cpui::Style::row()
-                            .w(16.0)
-                            .h(16.0)
-                            .rounded(4.0)
-                            .bg(p.surface)
-                            .items_center()
-                            .justify_center(),
-                    )
-                    .children(|ui| {
-                        ui.icon(IconName::Clipboard)
-                            .size(10.0)
-                            .text_color(p.text_muted);
-                    });
-                }
-                ui.text(source_app)
-                    .text_size(12.0)
-                    .text_color(p.text_secondary)
-                    .truncate();
-            } else {
-                ui.text("未知来源")
-                    .text_size(12.0)
-                    .text_color(p.text_muted);
-            }
-        });
-}
-
-fn pinned_shelf(
-    app: &mut NonsClip,
-    ui: &mut Ui<'_>,
-    p: &Palette,
-    pinned_ids: &[i64],
-    selected_id: Option<i64>,
-    actions: &mut Actions,
-) {
-    let now = now_ms();
-    ui.column().w_fill().px(18.0).gap(8.0).children(|ui| {
-        ui.row().gap(6.0).items_center().px(2.0).children(|ui| {
-            ui.icon(IconName::Pin).size(12.0).text_color(p.text_muted);
-            ui.text("已固定")
-                .text_size(11.5)
-                .font_semibold()
+            ui.text(source_app)
+                .text_size(12.0)
+                .text_color(p.text_secondary)
+                .truncate();
+        } else {
+            ui.text("未知来源")
+                .text_size(12.0)
                 .text_color(p.text_muted);
-        });
-        ui.row().w_fill().gap(10.0).children(|ui| {
-            for &id in pinned_ids {
-                let Some(entry) = app.entry(id).cloned() else {
-                    continue;
-                };
-                let selected = selected_id == Some(id);
-                let border_color = if selected {
-                    p.accent_border
-                } else {
-                    Color::hex(0x000000).alpha(0.0)
-                };
-                let card_bg = p.accent_tint;
-                let hover_bg = p.accent_tint_strong;
-                let (_, resp) = ui
-                    .column()
-                    .w_fill()
-                    .px(13.0)
-                    .py(11.0)
-                    .gap(7.0)
-                    .rounded(11.0)
-                    .bg(card_bg)
-                    .border(1, border_color)
-                    .hover(move |s| s.bg(hover_bg))
-                    .children_with_response(|ui| {
-                        ui.text(entry_title(&entry))
-                            .w_fill()
-                            .truncate()
-                            .text_size(12.8)
-                            .font_medium()
-                            .text_color(p.accent);
-                        ui.row().w_fill().items_center().gap(8.0).children(|ui| {
-                            source_badge(app, ui, p, &entry.source_app, 180.0);
-                            ui.spacer();
-                            ui.text(format_time(entry.created_at, now))
-                                .text_size(11.0)
-                                .text_color(p.text_muted);
-                        });
-                    });
-                if resp.clicked() {
-                    actions.select = Some(id);
-                    actions.paste = Some(id);
-                }
-                if resp.secondary_clicked() {
-                    actions.select = Some(id);
-                }
-                attach_context_menu(app, ui, &resp, id, entry.is_pinned, actions);
-            }
-            if pinned_ids.len() == 1 {
-                ui.spacer();
-            }
-        });
+        }
     });
 }
 
-fn entry_table(
+fn format_size(bytes: i64) -> String {
+    if bytes <= 0 {
+        String::new()
+    } else if bytes < 1024 {
+        format!("{bytes} B")
+    } else if bytes < 1024 * 1024 {
+        format!("{} KB", (bytes as f64 / 1024.0).round() as i64)
+    } else {
+        format!("{:.1} MB", bytes as f64 / 1_048_576.0)
+    }
+}
+
+fn fit_preview(width: u32, height: u32, max_width: f32, max_height: f32) -> (f32, f32) {
+    if width == 0 || height == 0 {
+        return (0.0, 0.0);
+    }
+    let (width, height) = (width as f32, height as f32);
+    let scale = (max_width / width).min(max_height / height).min(1.0);
+    (width * scale, height * scale)
+}
+
+fn render_tags_and_note(
+    ui: &mut Ui<'_>,
+    p: &Palette,
+    tags: &[String],
+    note: &str,
+    wrap_note: bool,
+) {
+    if tags.is_empty() && note.is_empty() {
+        return;
+    }
+    ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+        for tag in tags {
+            ui.container(
+                cpui::Style::row()
+                    .h(18.0)
+                    .px(6.0)
+                    .gap(4.0)
+                    .rounded(999.0)
+                    .bg(p.surface)
+                    .items_center(),
+            )
+            .children(|ui| {
+                ui.container(
+                    cpui::Style::default()
+                        .w(4.5)
+                        .h(4.5)
+                        .rounded(999.0)
+                        .bg(p.tag_dot),
+                )
+                .children(|_| {});
+                ui.text(tag)
+                    .text_size(10.5)
+                    .text_color(p.text_secondary);
+            });
+        }
+        if !note.is_empty() {
+            ui.row().gap(4.0).items_center().w_fill().children(|ui| {
+                ui.icon(IconName::Edit)
+                    .size(10.5)
+                    .text_color(p.text_muted);
+                let text = ui
+                    .text(note)
+                    .text_size(11.0)
+                    .text_color(p.text_muted)
+                    .w_fill();
+                if wrap_note {
+                    text.line_clamp(2);
+                } else {
+                    text.truncate();
+                }
+            });
+        }
+    });
+}
+
+fn entry_stream(
     app: &mut NonsClip,
     ui: &mut Ui<'_>,
     p: &Palette,
@@ -841,9 +762,10 @@ fn entry_table(
 ) {
     let scroll_to = app.scroll_to.take();
     let now = now_ms();
+
     let list = ui
         .list(ids.len())
-        .estimated_row_height(52.0)
+        .estimated_row_height(84.0)
         .fill()
         .scrollbar(cpui::Scrollbar::Never)
         .row_key(|row| ids[row])
@@ -853,80 +775,82 @@ fn entry_table(
                 return;
             };
             let selected = selected_id == Some(id);
-            let base_bg = if selected { p.accent_tint } else { p.bg };
-            let hover_bg = if selected { p.accent_tint } else { p.hover };
+            let card_bg = if selected { p.accent_tint } else { p.card };
+            let card_border = if selected {
+                p.accent_border
+            } else {
+                p.border_subtle
+            };
+            let hover_bg = if selected { p.accent_tint } else { p.bg };
+            let hover_border = if selected { p.accent_border } else { p.border };
             let queue_pos = app.queue.iter().position(|&q| q == id).map(|i| i + 1);
+            let is_media = matches!(entry.kind, ContentKind::Image | ContentKind::Video);
+            let mut copy_clicked = false;
             let mut pin_clicked = false;
             let mut delete_clicked = false;
 
             let (_, resp) = ui
                 .row()
                 .w_fill()
-                .mx(10.0)
-                .my(1.0)
-                .px(10.0)
-                .py(9.0)
-                .gap(10.0)
-                .items_center()
-                .rounded(10.0)
-                .bg(base_bg)
-                .hover(move |s| s.bg(hover_bg))
+                .mx(12.0)
+                .my(2.0)
+                .rounded(9.0)
+                .bg(card_bg)
+                .border(1, card_border)
+                .overflow_hidden()
+                .hover(move |s| s.bg(hover_bg).border(1, hover_border))
                 .children_with_response(|ui| {
                     // 选中态左侧 3px 蓝条标记
                     if selected {
-                        ui.container(
-                            cpui::Style::default()
-                                .w(3.0)
-                                .h(26.0)
-                                .rounded(999.0)
-                                .bg(p.accent),
-                        )
-                        .children(|_| {});
+                        ui.container(cpui::Style::default().w(3.0).h_fill().bg(p.accent))
+                            .children(|_| {});
                     }
 
-                    // 内容列
-                    ui.row()
+                    ui.column()
                         .w_fill()
-                        .gap(10.0)
-                        .items_center()
+                        .px(12.0)
+                        .py(7.0)
+                        .gap(5.0)
                         .children(|ui| {
-                            // 缩略图或类型图标块
-                            match entry.kind {
-                                ContentKind::Image | ContentKind::Video => {
-                                    if let Some(bitmap) = app.bitmap_for(id).cloned() {
-                                        ui.container(
-                                            cpui::Style::default()
-                                                .size(44.0, 30.0)
-                                                .rounded(6.0)
-                                                .border(1, p.border)
-                                                .overflow_hidden(),
-                                        )
-                                        .children(|ui| {
-                                            ui.image(&bitmap)
-                                                .size(44.0, 30.0)
-                                                .alt(entry.preview.clone());
-                                        });
-                                    } else {
-                                        kind_tile(ui, p, entry.kind, selected);
+                            // 卡片头部：来源应用图标 + 类型 + 固定/队列标记 + 操作/时间
+                            ui.row()
+                                .w_fill()
+                                .gap(7.0)
+                                .items_center()
+                                .children(|ui| {
+                                    source_badge(app, ui, p, &entry.source_app);
+                                    ui.container(
+                                        cpui::Style::row()
+                                            .h(17.0)
+                                            .px(5.0)
+                                            .rounded(4.0)
+                                            .bg(if selected {
+                                                p.accent_tint_strong
+                                            } else {
+                                                p.surface
+                                            })
+                                            .items_center(),
+                                    )
+                                    .children(|ui| {
+                                        ui.text(entry.kind.label())
+                                            .text_size(10.0)
+                                            .font_medium()
+                                            .text_color(if selected {
+                                                p.accent
+                                            } else {
+                                                p.text_muted
+                                            });
+                                    });
+                                    if entry.is_pinned {
+                                        ui.icon(IconName::Pin)
+                                            .size(11.0)
+                                            .text_color(p.accent);
                                     }
-                                }
-                                _ => kind_tile(ui, p, entry.kind, selected),
-                            }
-
-                            ui.column().w_fill().gap(2.0).children(|ui| {
-                                let title_color = if selected { p.accent } else { p.text };
-                                ui.text(entry_title(&entry))
-                                    .w_fill()
-                                    .truncate()
-                                    .text_size(13.0)
-                                    .when(selected, |t| t.font_medium())
-                                    .text_color(title_color);
-                                ui.row().w_fill().gap(7.0).items_center().children(|ui| {
                                     if let Some(pos) = queue_pos {
                                         ui.container(
                                             cpui::Style::row()
-                                                .h(16.0)
-                                                .px(5.0)
+                                                .h(15.0)
+                                                .px(4.5)
                                                 .rounded(999.0)
                                                 .bg(p.accent)
                                                 .items_center()
@@ -934,78 +858,246 @@ fn entry_table(
                                         )
                                         .children(|ui| {
                                             ui.text(format!("{pos}"))
-                                                .text_size(10.0)
+                                                .text_size(9.5)
                                                 .font_semibold()
                                                 .text_color(p.accent_fg);
                                         });
                                     }
-                                    ui.text(entry.kind.label())
+                                    ui.spacer();
+                                    if selected {
+                                        if ui
+                                            .button("仅复制")
+                                            .icon(IconName::Copy)
+                                            .icon_only()
+                                            .small()
+                                            .ghost()
+                                            .tooltip("仅复制 (Ctrl+Enter)")
+                                            .clicked()
+                                        {
+                                            copy_clicked = true;
+                                        }
+                                        if ui
+                                            .button(if entry.is_pinned {
+                                                "取消固定"
+                                            } else {
+                                                "固定"
+                                            })
+                                            .icon(IconName::Pin)
+                                            .icon_only()
+                                            .small()
+                                            .when(entry.is_pinned, |b| b.link())
+                                            .when(!entry.is_pinned, |b| b.ghost())
+                                            .tooltip(if entry.is_pinned {
+                                                "取消固定"
+                                            } else {
+                                                "固定"
+                                            })
+                                            .clicked()
+                                        {
+                                            pin_clicked = true;
+                                        }
+                                        if ui
+                                            .button("删除")
+                                            .icon(IconName::Trash)
+                                            .icon_only()
+                                            .small()
+                                            .ghost()
+                                            .tooltip("删除")
+                                            .clicked()
+                                        {
+                                            delete_clicked = true;
+                                        }
+                                    }
+                                    ui.text(format_time(entry.created_at, now))
                                         .text_size(11.0)
                                         .text_color(p.text_muted);
-                                    for tag in entry.tags.iter().take(2) {
-                                        ui.text(format!("#{tag}"))
+                                });
+
+                            // 高密度内容区：未选中紧凑扫视，选中适当多显示行
+                            let mut has_inline_meta = false;
+                            match entry.kind {
+                                ContentKind::Text => {
+                                    let lines = if selected { 4 } else { 2 };
+                                    ui.text(&entry.content)
+                                        .w_fill()
+                                        .text_size(12.5)
+                                        .text_color(p.text)
+                                        .line_clamp(lines);
+                                }
+                                ContentKind::Link => {
+                                    let lines = if selected { 2 } else { 1 };
+                                    ui.text(&entry.content)
+                                        .w_fill()
+                                        .text_size(12.5)
+                                        .text_color(p.accent)
+                                        .line_clamp(lines);
+                                }
+                                ContentKind::Image => match app.bitmap_for(id).cloned() {
+                                    Some(bitmap) => {
+                                        has_inline_meta = true;
+                                        let (w, h) = bitmap.size();
+                                        let (width, height) = fit_preview(w, h, 220.0, 108.0);
+                                        let size = format_size(entry.size_bytes);
+                                        let spec = if size.is_empty() {
+                                            format!("{w} × {h}")
+                                        } else {
+                                            format!("{w} × {h}  {size}")
+                                        };
+                                        ui.row()
+                                            .w_fill()
+                                            .gap(12.0)
+                                            .items_start()
+                                            .children(|ui| {
+                                                ui.container(
+                                                    cpui::Style::default()
+                                                        .size(width, height)
+                                                        .rounded(7.0)
+                                                        .bg(p.bg)
+                                                        .border(1, p.border)
+                                                        .overflow_hidden(),
+                                                )
+                                                .children(|ui| {
+                                                    ui.image(&bitmap)
+                                                        .size(width, height)
+                                                        .alt(entry.preview.clone());
+                                                });
+                                                ui.column()
+                                                    .w_fill()
+                                                    .gap(4.0)
+                                                    .children(|ui| {
+                                                        if !entry.preview.is_empty() {
+                                                            ui.text(&entry.preview)
+                                                                .w_fill()
+                                                                .truncate()
+                                                                .text_size(12.5)
+                                                                .font_medium()
+                                                                .text_color(p.text);
+                                                        }
+                                                        ui.text(spec)
+                                                            .text_size(11.0)
+                                                            .text_color(p.text_muted);
+                                                        render_tags_and_note(
+                                                            ui,
+                                                            p,
+                                                            &entry.tags,
+                                                            &entry.note,
+                                                            true,
+                                                        );
+                                                    });
+                                            });
+                                    }
+                                    None => {
+                                        ui.text("图片文件丢失或无法解码")
+                                            .text_size(12.0)
+                                            .text_color(p.text_muted);
+                                    }
+                                },
+                                ContentKind::Video => match app.bitmap_for(id).cloned() {
+                                    Some(bitmap) => {
+                                        has_inline_meta = true;
+                                        let (w, h) = bitmap.size();
+                                        let (width, height) = fit_preview(w, h, 220.0, 108.0);
+                                        ui.row()
+                                            .w_fill()
+                                            .gap(12.0)
+                                            .items_start()
+                                            .children(|ui| {
+                                                ui.container(
+                                                    cpui::Style::default()
+                                                        .size(width, height)
+                                                        .rounded(7.0)
+                                                        .bg(p.bg)
+                                                        .border(1, p.border)
+                                                        .overflow_hidden(),
+                                                )
+                                                .children(|ui| {
+                                                    ui.image(&bitmap)
+                                                        .size(width, height)
+                                                        .alt(entry.preview.clone());
+                                                });
+                                                ui.column()
+                                                    .w_fill()
+                                                    .gap(4.0)
+                                                    .children(|ui| {
+                                                        ui.text(&entry.preview)
+                                                            .w_fill()
+                                                            .truncate()
+                                                            .text_size(12.5)
+                                                            .font_medium()
+                                                            .text_color(p.text);
+                                                        ui.text(format!("{w} × {h}"))
+                                                            .text_size(11.0)
+                                                            .text_color(p.text_muted);
+                                                        render_tags_and_note(
+                                                            ui,
+                                                            p,
+                                                            &entry.tags,
+                                                            &entry.note,
+                                                            true,
+                                                        );
+                                                    });
+                                            });
+                                    }
+                                    None => {
+                                        ui.text(&entry.preview)
+                                            .w_fill()
+                                            .truncate()
+                                            .text_size(12.5)
+                                            .text_color(p.text);
+                                        ui.text("无法提取视频首帧")
                                             .text_size(11.0)
                                             .text_color(p.text_muted);
                                     }
-                                    if !entry.note.is_empty() {
-                                        ui.icon(IconName::Edit)
-                                            .size(11.0)
+                                },
+                                ContentKind::Files => {
+                                    let paths: Vec<String> =
+                                        serde_json::from_str(&entry.content).unwrap_or_default();
+                                    let show_count = paths.len().min(if selected { 4 } else { 2 });
+                                    ui.container(
+                                        cpui::Style::column()
+                                            .w_fill()
+                                            .px(9.0)
+                                            .py(5.0)
+                                            .gap(2.0)
+                                            .rounded(7.0)
+                                            .bg(p.bg)
+                                            .border(1, p.border_subtle),
+                                    )
+                                    .children(|ui| {
+                                        for path in paths.iter().take(show_count) {
+                                            let name = std::path::Path::new(path)
+                                                .file_name()
+                                                .and_then(|n| n.to_str())
+                                                .filter(|n| !n.is_empty())
+                                                .unwrap_or(path);
+                                            ui.text(name)
+                                                .text_size(12.0)
+                                                .text_color(p.text)
+                                                .w_fill()
+                                                .truncate();
+                                        }
+                                        if paths.len() > show_count {
+                                            ui.text(format!(
+                                                "还有 {} 个文件",
+                                                paths.len() - show_count
+                                            ))
+                                            .text_size(10.5)
                                             .text_color(p.text_muted);
-                                    }
-                                });
-                            });
-                        });
-
-                    // 来源列（显示应用图标）
-                    source_badge(app, ui, p, &entry.source_app, 138.0);
-
-                    // 时间 / 操作列
-                    ui.row()
-                        .w(68.0)
-                        .gap(2.0)
-                        .items_center()
-                        .justify_end()
-                        .children(|ui| {
-                            if selected {
-                                if ui
-                                    .button(if entry.is_pinned {
-                                        "取消固定"
-                                    } else {
-                                        "固定"
-                                    })
-                                    .icon(IconName::Pin)
-                                    .icon_only()
-                                    .small()
-                                    .when(entry.is_pinned, |b| b.link())
-                                    .when(!entry.is_pinned, |b| b.ghost())
-                                    .tooltip(if entry.is_pinned {
-                                        "取消固定"
-                                    } else {
-                                        "固定"
-                                    })
-                                    .clicked()
-                                {
-                                    pin_clicked = true;
+                                        }
+                                    });
                                 }
-                                if ui
-                                    .button("删除")
-                                    .icon(IconName::Trash)
-                                    .icon_only()
-                                    .small()
-                                    .ghost()
-                                    .tooltip("删除")
-                                    .clicked()
-                                {
-                                    delete_clicked = true;
-                                }
-                            } else {
-                                ui.text(format_time(entry.created_at, now))
-                                    .text_size(11.5)
-                                    .text_color(p.text_muted);
+                            }
+
+                            // 非媒体卡片底部标签与备注
+                            if !(is_media && has_inline_meta) {
+                                render_tags_and_note(ui, p, &entry.tags, &entry.note, false);
                             }
                         });
                 });
 
+            if copy_clicked {
+                actions.copy = Some(id);
+            }
             if pin_clicked {
                 actions.pin = Some(id);
             }
@@ -1015,42 +1107,18 @@ fn entry_table(
             if resp.secondary_clicked() {
                 actions.select = Some(id);
             }
-            if !pin_clicked && !delete_clicked && resp.clicked() {
+            if !copy_clicked && !pin_clicked && !delete_clicked && resp.clicked() {
                 actions.select = Some(id);
                 actions.paste = Some(id);
             }
             attach_context_menu(app, ui, &resp, id, entry.is_pinned, actions);
         });
+
     if let Some(id) = scroll_to
         && let Some(index) = ids.iter().position(|&v| v == id)
     {
         ui.scroll_to_row(&list, index);
     }
-}
-
-fn kind_tile(ui: &mut Ui<'_>, p: &Palette, kind: ContentKind, selected: bool) {
-    let bg = if selected {
-        p.accent_tint_strong
-    } else {
-        p.surface
-    };
-    let fg = if selected {
-        p.accent
-    } else {
-        p.text_secondary
-    };
-    ui.container(
-        cpui::Style::row()
-            .w(28.0)
-            .h(28.0)
-            .rounded(7.0)
-            .bg(bg)
-            .items_center()
-            .justify_center(),
-    )
-    .children(|ui| {
-        ui.icon(kind_icon(kind)).size(14.0).text_color(fg);
-    });
 }
 
 fn attach_context_menu(
