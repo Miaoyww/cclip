@@ -159,6 +159,7 @@ impl NonsClip {
         self.reload();
     }
 
+    #[allow(dead_code)]
     pub fn tag_color(&self, tag: &str) -> cpui::Color {
         let palette = self.tag_colors.get(tag).copied().unwrap_or(0) as usize;
         let rgb = crate::model::TAG_PALETTE[palette % crate::model::TAG_PALETTE.len()];

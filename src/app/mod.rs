@@ -27,10 +27,20 @@ use crate::update::Updater;
 
 use crate::app::event::AppEvent;
 
-pub const MAIN_W: f32 = 760.0;
-pub const MAIN_H: f32 = 580.0;
+pub const MAIN_W: f32 = 860.0;
+pub const MAIN_H: f32 = 568.0;
 pub const DOCK_W: f32 = 6.0;
 pub const DOCK_H: f32 = 96.0;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum SettingsTab {
+    #[default]
+    General,
+    Paste,
+    Shortcuts,
+    Capture,
+    About,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Filter {
@@ -96,6 +106,8 @@ pub struct NonsClip {
     pub query: String,
     pub filter: Filter,
     pub tag_filter: Option<String>,
+    pub only_pinned: bool,
+    pub only_queue: bool,
     pub selected_id: Option<i64>,
     pub scroll_to: Option<i64>,
     pub queue: Vec<i64>,
@@ -103,7 +115,11 @@ pub struct NonsClip {
     pub bitmaps: HashMap<i64, Bitmap>,
     pub bitmap_broken: HashSet<i64>,
     pub app_icons: HashMap<String, Option<Bitmap>>,
+    pub app_logo: Option<Bitmap>,
     pub edit: Option<EditState>,
+    pub settings_open: bool,
+    pub settings_tab: SettingsTab,
+    pub settings_search: String,
 
     pub events_tx: Sender<AppEvent>,
     pub events_rx: Receiver<AppEvent>,
@@ -126,7 +142,6 @@ pub struct NonsClip {
     pub drag_last: Option<(f32, f32)>,
     pub toast: Option<(String, Instant)>,
     pub quit: bool,
-    pub settings_was_open: bool,
     pub focus_search: bool,
     pub search_focused: bool,
     pub applied_always_on_top: bool,
@@ -145,6 +160,8 @@ impl NonsClip {
             query: String::new(),
             filter: Filter::All,
             tag_filter: None,
+            only_pinned: false,
+            only_queue: false,
             selected_id: None,
             scroll_to: None,
             queue: Vec::new(),
@@ -152,7 +169,11 @@ impl NonsClip {
             bitmaps: HashMap::new(),
             bitmap_broken: HashSet::new(),
             app_icons: HashMap::new(),
+            app_logo: crate::icon::app_icon_bitmap(),
             edit: None,
+            settings_open: false,
+            settings_tab: SettingsTab::General,
+            settings_search: String::new(),
             events_tx,
             events_rx,
             started: false,
@@ -173,7 +194,6 @@ impl NonsClip {
             drag_last: None,
             toast: None,
             quit: false,
-            settings_was_open: false,
             focus_search: false,
             search_focused: false,
             applied_always_on_top,
@@ -243,6 +263,12 @@ impl NonsClip {
         self.entries
             .iter()
             .filter(|entry| {
+                if self.only_pinned && !entry.is_pinned {
+                    return false;
+                }
+                if self.only_queue && !self.queue.contains(&entry.id) {
+                    return false;
+                }
                 let kind_ok = match self.filter {
                     Filter::All => true,
                     Filter::Text => entry.kind == ContentKind::Text,
@@ -265,6 +291,25 @@ impl NonsClip {
             })
             .map(|entry| entry.id)
             .collect()
+    }
+
+    pub fn count_by_filter(&self, filter: Filter) -> usize {
+        match filter {
+            Filter::All => self.entries.len(),
+            Filter::Text => self.entries.iter().filter(|e| e.kind == ContentKind::Text).count(),
+            Filter::Image => self.entries.iter().filter(|e| e.kind == ContentKind::Image).count(),
+            Filter::Link => self.entries.iter().filter(|e| e.kind == ContentKind::Link).count(),
+            Filter::Video => self.entries.iter().filter(|e| e.kind == ContentKind::Video).count(),
+            Filter::Files => self.entries.iter().filter(|e| e.kind == ContentKind::Files).count(),
+        }
+    }
+
+    pub fn pinned_count(&self) -> usize {
+        self.entries.iter().filter(|e| e.is_pinned).count()
+    }
+
+    pub fn tag_count(&self, tag: &str) -> usize {
+        self.entries.iter().filter(|e| e.tags.iter().any(|t| t == tag)).count()
     }
 
     pub fn all_tags(&self) -> Vec<String> {
@@ -394,10 +439,7 @@ impl NonsClip {
 
 impl App for NonsClip {
     fn ui(&mut self, ui: &mut Ui<'_>) {
-        match ui.window() {
-            Window::MAIN => ui::main::show(self, ui),
-            _ => ui::settings::show(self, ui),
-        }
+        ui::main::show(self, ui);
     }
 
     fn close_requested(&mut self, window: Window) -> bool {
@@ -421,6 +463,7 @@ impl App for NonsClip {
                         if self.dock.as_ref().is_some_and(|d| d.collapsed) {
                             self.expand_dock = true;
                         } else {
+                            self.settings_open = false;
                             app.hide_window(Window::MAIN);
                             self.was_focused = false;
                         }
@@ -430,17 +473,14 @@ impl App for NonsClip {
                 }
                 AppEvent::ShowMain => self.show_main(app),
                 AppEvent::ShowSettings => self.show_settings(app),
+                AppEvent::ReloadHotkeys => self.reload_hotkeys(),
                 AppEvent::SequentialPaste => self.sequential_step(app),
                 AppEvent::Quit => self.quit = true,
             }
         }
         self.capture();
-        let settings_open = app.windows().contains(&Window::named("settings"));
-        if self.settings_was_open && !settings_open {
-            self.show_main(app);
-        }
-        self.settings_was_open = settings_open;
         if std::mem::take(&mut self.pending_hide) {
+            self.settings_open = false;
             app.hide_window(Window::MAIN);
             self.was_focused = false;
         }

@@ -62,26 +62,24 @@ impl NonsClip {
         app.open_window(Window::MAIN, self.main_options(x, y, false));
     }
 
-    pub fn settings_options(&self) -> Options {
-        let mut options = Options::new("NonsClip 设置")
-            .size(580.0, 640.0)
-            .min_size(480.0, 420.0)
-            .decorations(false)
-            .resizable(true);
-        if let Some(icon) = crate::icon::app_icon_bitmap() {
-            options = options.icon(icon);
-        }
-        options
+    pub fn show_settings(&mut self, app: &mut AppControl<'_>) {
+        self.settings_open = true;
+        self.show_main_preserve_settings(app);
     }
 
-    pub fn show_settings(&mut self, app: &mut AppControl<'_>) {
-        let settings_window = Window::named("settings");
-        self.settings_was_open = true;
-        if app.windows().contains(&settings_window) {
-            app.show_window(settings_window);
-            app.focus_window(settings_window);
+    pub fn show_main_preserve_settings(&mut self, app: &mut AppControl<'_>) {
+        self.force_foreground = true;
+        self.was_focused = false;
+        if app.windows().contains(&Window::MAIN) {
+            app.show_window(Window::MAIN);
+            app.focus_window(Window::MAIN);
             return;
         }
-        app.open_window(settings_window, self.settings_options());
+        let foreground = platform::foreground_window();
+        if foreground != 0 {
+            self.prev_foreground = foreground;
+        }
+        let (x, y) = self.main_window_position();
+        app.open_window(Window::MAIN, self.main_options(x, y, false));
     }
 }
