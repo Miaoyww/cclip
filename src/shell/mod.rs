@@ -30,6 +30,7 @@ pub enum ShellCommand {
 pub struct ShellHandle {
     tx: Sender<ShellCommand>,
     thread_id: u32,
+    main_hotkey_error: Arc<Mutex<Option<String>>>,
     pub _join: Option<JoinHandle<()>>,
 }
 
@@ -45,6 +46,13 @@ impl ShellHandle {
         self.post(ShellCommand::SetHotkeys { main, sequential });
     }
 
+    pub fn main_hotkey_error(&self) -> Option<String> {
+        self.main_hotkey_error
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
     pub fn quit(&self) {
         self.post(ShellCommand::Quit);
     }
@@ -58,6 +66,8 @@ pub fn spawn_shell(
 ) -> ShellHandle {
     let (command_tx, command_rx) = channel::<ShellCommand>();
     let (ready_tx, ready_rx) = channel::<u32>();
+    let main_hotkey_error: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let main_hotkey_error_bg = main_hotkey_error.clone();
 
     let join = std::thread::spawn(move || {
         let manager = GlobalHotKeyManager::new().ok();
@@ -68,8 +78,13 @@ pub fn spawn_shell(
             let manager = manager.as_ref();
             let ids = ids.clone();
             let registered = registered.clone();
+            let main_hotkey_error = main_hotkey_error_bg.clone();
             move |main: Option<HotKey>, sequential: Option<HotKey>| {
-                let Some(manager) = manager else { return };
+                let Some(manager) = manager else {
+                    *main_hotkey_error.lock().unwrap_or_else(|p| p.into_inner()) =
+                        Some("无法初始化全局热键管理器".into());
+                    return;
+                };
                 {
                     let old = registered.lock().unwrap_or_else(|p| p.into_inner());
                     for hotkey in old.iter() {
@@ -78,17 +93,18 @@ pub fn spawn_shell(
                 }
                 let mut next = Vec::new();
                 let mut next_ids = (0u32, 0u32);
-                if let Some(hotkey) = main
-                    && match manager.register(hotkey) {
-                        Ok(()) => true,
+                let mut main_err: Option<String> = None;
+                if let Some(hotkey) = main {
+                    match manager.register(hotkey) {
+                        Ok(()) => {
+                            next_ids.0 = hotkey.id();
+                            next.push(hotkey);
+                        }
                         Err(error) => {
                             crate::log::write(format_args!("nonsclip: 注册主热键失败：{error}"));
-                            false
+                            main_err = Some(error.to_string());
                         }
                     }
-                {
-                    next_ids.0 = hotkey.id();
-                    next.push(hotkey);
                 }
                 if let Some(hotkey) = sequential
                     && match manager.register(hotkey) {
@@ -104,6 +120,7 @@ pub fn spawn_shell(
                 }
                 *registered.lock().unwrap_or_else(|p| p.into_inner()) = next;
                 *ids.lock().unwrap_or_else(|p| p.into_inner()) = next_ids;
+                *main_hotkey_error.lock().unwrap_or_else(|p| p.into_inner()) = main_err;
             }
         };
         apply(main_hotkey, sequential_hotkey);
@@ -201,6 +218,7 @@ pub fn spawn_shell(
     ShellHandle {
         tx: command_tx,
         thread_id,
+        main_hotkey_error,
         _join: Some(join),
     }
 }

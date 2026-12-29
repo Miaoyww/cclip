@@ -67,8 +67,10 @@ pub struct Entry {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// 呼出/隐藏主窗口的全局热键，如 "Alt+C"。
+    /// 呼出/隐藏主窗口的全局热键，默认 "Win+V"。
     pub hotkey: String,
+    /// 是否接管系统 Win+V（禁用 Explorer 剪贴板历史）。
+    pub take_over_win_v: bool,
     /// 顺序粘贴热键，如 "Alt+V"。
     pub sequential_hotkey: String,
     /// 是否启用顺序粘贴热键。
@@ -106,7 +108,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            hotkey: "Alt+C".into(),
+            hotkey: "Win+V".into(),
+            take_over_win_v: false,
             sequential_hotkey: "Alt+V".into(),
             sequential_mode: true,
             max_entries: 500,

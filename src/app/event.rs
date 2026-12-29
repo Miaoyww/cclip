@@ -5,6 +5,7 @@ pub enum AppEvent {
     ToggleMain,
     ShowMain,
     ShowSettings,
+    ReloadHotkeys,
     SequentialPaste,
     Quit,
 }
