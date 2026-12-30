@@ -7,9 +7,7 @@ pub mod settings;
 pub mod window;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use cpui::{App, AppControl, Bitmap, Ui, Waker, Window};
@@ -130,8 +128,7 @@ pub struct NonsClip {
     pub started: bool,
     pub waker: Option<Waker>,
     pub shell: Option<ShellHandle>,
-    pub clipboard_dirty: Option<Arc<AtomicBool>>,
-    pub suppress: Arc<Mutex<Option<i64>>>,
+    pub captured_rx: Option<Receiver<clipboard::CapturedClipboard>>,
     pub updater: Option<Updater>,
 
     pub prev_foreground: isize,
@@ -185,8 +182,7 @@ impl NonsClip {
             started: false,
             waker: None,
             shell: None,
-            clipboard_dirty: None,
-            suppress: Arc::new(Mutex::new(None)),
+            captured_rx: None,
             updater: None,
             prev_foreground: 0,
             pending_hide: false,
@@ -343,12 +339,18 @@ impl NonsClip {
             self.bitmap_broken.insert(id);
             return None;
         };
-        match Bitmap::from_png(&bytes) {
-            Ok(bitmap) => {
+        let bitmap = if crate::image::image_extension_from_magic(&bytes) == Some("png") {
+            Bitmap::from_png(&bytes).ok()
+        } else {
+            crate::image::decode_to_rgba(&bytes)
+                .and_then(|(width, height, rgba)| Bitmap::from_rgba(width, height, rgba))
+        };
+        match bitmap {
+            Some(bitmap) => {
                 self.bitmaps.insert(id, bitmap);
                 self.bitmaps.get(&id)
             }
-            Err(_) => {
+            None => {
                 self.bitmap_broken.insert(id);
                 None
             }
@@ -402,10 +404,13 @@ impl NonsClip {
         {
             let events = self.events_tx.clone();
             let waker = waker.clone();
-            self.clipboard_dirty = Some(clipboard::spawn_listener(move || {
+            let (captured_tx, captured_rx) = channel();
+            self.captured_rx = Some(captured_rx);
+            clipboard::spawn_listener(move |captured| {
+                let _ = captured_tx.send(captured);
                 let _ = events.send(AppEvent::ClipboardChanged);
                 waker.wake();
-            }));
+            });
         }
 
         {

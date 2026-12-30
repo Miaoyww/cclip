@@ -17,7 +17,7 @@ pub use screen::{cursor_pos, system_scale, work_area};
 pub use shell::{run_installer, shell_open};
 pub use win_v::{is_win_v_hotkey, is_win_v_taken_over, restart_explorer, set_win_v_takeover};
 pub use window::{
-    ActiveApp, active_app, bring_to_front_by_title, foreground_window, spawn_paste,
+    ActiveApp, app_for_window, bring_to_front_by_title, foreground_window, spawn_paste,
 };
 
 pub fn source_app_icon(name: &str) -> Option<(u32, u32, Vec<u8>)> {

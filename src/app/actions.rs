@@ -14,26 +14,23 @@ impl NonsClip {
             return false;
         };
         let ok = match entry.kind {
-            ContentKind::Text | ContentKind::Link => {
-                clipboard::set_text(&entry.content);
-                true
-            }
+            ContentKind::Text | ContentKind::Link => clipboard::set_text(&entry.content),
             ContentKind::Image => {
                 let path = self.store.images_dir.join(&entry.content);
-                match std::fs::read(path) {
-                    Ok(png) => clipboard::set_png(&png),
+                let ext = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("png");
+                match std::fs::read(&path) {
+                    Ok(bytes) => clipboard::set_image(&bytes, ext),
                     Err(_) => false,
                 }
             }
             ContentKind::Files | ContentKind::Video => {
                 let paths: Vec<String> = serde_json::from_str(&entry.content).unwrap_or_default();
-                clipboard::set_files(&paths);
-                !paths.is_empty()
+                !paths.is_empty() && clipboard::set_files(&paths)
             }
         };
-        if ok {
-            *self.suppress.lock().unwrap_or_else(|p| p.into_inner()) = Some(entry.hash);
-        }
         ok
     }
 

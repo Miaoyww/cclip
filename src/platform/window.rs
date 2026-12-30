@@ -67,26 +67,30 @@ pub fn bring_to_front_by_title(title: &str) -> bool {
     }
 }
 
-/// 当前前台窗口的应用信息：进程名（不含 .exe）与可选图标。
+/// 当前前台窗口的应用信息：进程名（不含 .exe）、完整路径与可选图标。
 pub struct ActiveApp {
     pub name: String,
+    pub path: Option<String>,
     pub icon: Option<(u32, u32, Vec<u8>)>,
 }
 
-pub fn active_app() -> ActiveApp {
+/// 根据窗口句柄获取对应进程信息（不依赖前台焦点）。
+pub fn app_for_window(hwnd_raw: isize) -> ActiveApp {
+    if hwnd_raw == 0 {
+        return ActiveApp {
+            name: String::new(),
+            path: None,
+            icon: None,
+        };
+    }
+    let hwnd = HWND(hwnd_raw as *mut core::ffi::c_void);
     unsafe {
-        let hwnd = GetForegroundWindow();
-        if hwnd.0.is_null() {
-            return ActiveApp {
-                name: String::new(),
-                icon: None,
-            };
-        }
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
         let Some(path) = process_path(pid) else {
             return ActiveApp {
                 name: String::new(),
+                path: None,
                 icon: super::app_icon::from_window(hwnd),
             };
         };
@@ -96,7 +100,11 @@ pub fn active_app() -> ActiveApp {
             .unwrap_or_default();
         let icon = super::app_icon::from_window(hwnd)
             .or_else(|| super::app_icon::from_executable(&path));
-        ActiveApp { name, icon }
+        ActiveApp {
+            name,
+            path: Some(path),
+            icon,
+        }
     }
 }
 
