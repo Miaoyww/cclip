@@ -159,6 +159,17 @@ pub fn thumbnail_name(hash: i64) -> String {
     format!("{:016x}.png", hash as u64)
 }
 
+pub fn image_name(hash: i64, extension: &str) -> String {
+    let ext = match extension.to_ascii_lowercase().as_str() {
+        "gif" => "gif",
+        "jpg" | "jpeg" => "jpg",
+        "webp" => "webp",
+        "bmp" => "bmp",
+        _ => "png",
+    };
+    format!("{:016x}.{ext}", hash as u64)
+}
+
 pub fn app_icon_name(source_app: &str) -> String {
     format!("app-{:016x}.png", hash_text(source_app) as u64)
 }
